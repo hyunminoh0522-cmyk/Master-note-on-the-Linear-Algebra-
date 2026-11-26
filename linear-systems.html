@@ -1,0 +1,48 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>연립방정식의 해집합</title><style>
+
+*{box-sizing:border-box}body{margin:0;background:#0E1117;color:#eef2f7;font:16px/1.55 system-ui,sans-serif}main{height:100svh;min-height:560px;position:relative;overflow:hidden}canvas{position:absolute;inset:0;touch-action:none}header,aside,article,footer{position:absolute;z-index:1}header{left:4%;top:4%;pointer-events:none}small{font:12px monospace;letter-spacing:.09em;color:#a9b6c9}h1{font-size:clamp(22px,3vw,40px);margin:3px 0;font-weight:600;letter-spacing:-.05em}aside,article{background:#131923ed;border:1px solid #354353;border-radius:14px;padding:15px 18px}aside{top:4%;right:3%;width:205px}label{display:block;font-size:13px;color:#b4c0d1}select,button{color:inherit;background:#202b38;border:1px solid #465464;border-radius:7px;padding:7px;font:inherit}select{width:100%;font-size:14px;margin-top:5px}nav{display:flex;gap:6px;margin-bottom:10px}button{flex:1;cursor:pointer}button[aria-pressed=true]{background:#58C4DD;color:#0e1117;border-color:#58C4DD}article{left:3%;bottom:4%;max-width:90%;font-size:15px}#eq{display:flex;flex-wrap:wrap;gap:13px;margin-bottom:8px}#answer{color:#FC6255;font-size:19px}#why{color:#c1ccd8;margin-top:5px}footer{right:3%;bottom:4%;color:#a6b3c4;font-size:13px}@media(max-width:690px){header{top:16px;left:15px}aside{top:80px;right:12px;width:165px;padding:10px}article{bottom:44px;padding:12px}footer{bottom:12px}h1{font-size:23px}}
+</style><main><header><small>LAY 01.01 / ROW PICTURE</small><h1>연립방정식의 해집합</h1></header><aside><nav><button id="d2" aria-pressed="true">ℝ²</button><button id="d3" aria-pressed="false">ℝ³</button></nav><label>교차 유형<select id="kind"></select></label></aside><article aria-live="polite"><div id="eq"></div><div id="answer"></div><div id="why"></div></article><footer id="hint"></footer></main>
+<script src="https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.min.js"></script><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css"><script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script>
+const $=s=>document.querySelector(s), V=(x,y,z)=>new THREE.Vector3(x,y,z);
+const colors=[0x58C4DD,0xF4D03F,0x83C167], red=0xFC6255;
+const examples={
+2:[
+['한 점에서 교차',[[1,0,0],[-1,0,2]],['y=x','y=-x+2'],'S=\\{(1,1)\\}','두 직선 위에 동시에 놓이는 점은 하나다.'],
+['두 직선이 일치',[[1,0,0],[1,0,0]],['y=x','2y=2x'],'S=\\{(t,t):t\\in\\mathbb R\\}','두 식이 같은 조건이므로 직선 전체가 해다.'],
+['서로 평행',[[1,0,0],[1,0,2]],['y=x','y=x+2'],'S=\\varnothing','같은 x에서 두 y값은 언제나 2만큼 차이 난다.']],
+3:[
+['한 점에서 교차',[[1,0,0],[-1,0,0],[0,1,0]],['z=x','z=-x','z=y'],'S=\\{(0,0,0)\\}','앞의 두 평면은 y축에서 만난다. 셋째 평면은 그 축에서 원점만 지난다.'],
+['한 직선을 공유',[[1,0,0],[-1,0,0],[0,0,0]],['z=x','z=-x','z=0'],'S=\\{(0,t,0):t\\in\\mathbb R\\}','x와 z는 0으로 정해지고 y는 자유롭다. y축 전체가 해다.'],
+['세 평면이 일치',[[1,0,0],[1,0,0],[1,0,0]],['z=x','2z=2x','3z=3x'],'S=\\{(s,t,s):s,t\\in\\mathbb R\\}','x와 y를 자유롭게 고르면 z가 정해진다. 겹친 평면 전체가 해다.'],
+['쌍마다 교차 · 공통점 없음',[[1,0,0],[-1,0,0],[0,0,1]],['z=x','z=-x','z=1'],'S=\\varnothing','흰 점선은 두 평면씩의 교선이다. 세 교선이 서로 평행해서 공통점이 없다.']]
+};
+const scene=new THREE.Scene(),camera=new THREE.OrthographicCamera(),renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setClearColor(0x0E1117);renderer.setPixelRatio(Math.min(devicePixelRatio,2));$('main').prepend(renderer.domElement);
+let group=new THREE.Group();scene.add(group);
+function clear(){scene.remove(group);group.traverse(o=>{o.geometry?.dispose();o.material?.map?.dispose();o.material?.dispose()});group=new THREE.Group();scene.add(group)}
+function line(a,b,c,alpha=1,dash=false){const mat=dash?new THREE.LineDashedMaterial({color:c,dashSize:.11,gapSize:.09,transparent:true,opacity:alpha}):new THREE.LineBasicMaterial({color:c,transparent:true,opacity:alpha});const o=new THREE.Line(new THREE.BufferGeometry().setFromPoints([a,b]),mat);if(dash)o.computeLineDistances();group.add(o);return o}
+function mesh(geo,color,opacity=1){const o=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color,side:THREE.DoubleSide,transparent:opacity<1,opacity,depthWrite:opacity===1}));group.add(o);return o}
+function rod(a,b,c,r){let d=b.clone().sub(a),o=mesh(new THREE.CylinderGeometry(r,r,d.length(),12),c);o.position.copy(a).lerp(b,.5);o.quaternion.setFromUnitVectors(V(0,1,0),d.normalize())}
+function label(s,p){let el=document.createElement('canvas');el.width=el.height=64;let ctx=el.getContext('2d');ctx.font='italic 48px serif';ctx.fillStyle='#ccd7e2';ctx.fillText(s,10,45);let sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(el),depthTest:false}));sp.position.copy(p);sp.scale.setScalar(.48);group.add(sp)}
+let dim=2,index=0,current=[],start=[],begin=0,moving=false,yaw=-.98,pitch=.47,drag=null;
+function data(){return examples[dim][index]}
+function view(){let w=$('main').clientWidth,h=$('main').clientHeight,k=dim===2?6.8:7.4;renderer.setSize(w,h);let half=Math.max(k/1.6,k*h/w);camera.left=-half*w/h;camera.right=-camera.left;camera.top=half;camera.bottom=-half;camera.near=.01;camera.far=100;camera.up.set(0,dim===2?1:0,dim===2?0:1);camera.position.copy(dim===2?V(0,0,16):V(16*Math.cos(yaw)*Math.cos(pitch),16*Math.sin(yaw)*Math.cos(pitch),16*Math.sin(pitch)));camera.lookAt(0,0,0);camera.updateProjectionMatrix()}
+function grid(){for(let i=-4;i<=4;i++){line(V(i,-4,0),V(i,4,0),0xb0c3d4,i===0?.65:.16);line(V(-4,i,0),V(4,i,0),0xb0c3d4,i===0?.65:.16)}label('x',V(4.25,0,0));label('y',V(0,4.25,0));if(dim===3){line(V(0,0,-4),V(0,0,4),0xb0c3d4,.65);label('z',V(0,0,4.25))}}
+function draw(){
+ clear();grid();
+ current.forEach(([a,b,c],i)=>{const col=colors[i];if(dim===2){rod(V(-3,-3*a+c,0),V(3,3*a+c,0),col,.022);return}
+ let p=(x,y)=>V(x,y,a*x+b*y+c),r=2.4,cs=[p(-r,-r),p(r,-r),p(r,r),p(-r,r)],g=new THREE.BufferGeometry().setFromPoints(cs);g.setIndex([0,1,2,0,2,3]);mesh(g,!moving&&index===2?red:col,.16);cs.forEach((v,j)=>line(v,cs[(j+1)%4],col,.83));for(let j=-2;j<=2;j++){line(p(j,-r),p(j,r),col,.19);line(p(-r,j),p(r,j),col,.19)}});
+ if(moving)return;
+ if(index===0){let o=mesh(new THREE.SphereGeometry(.12,24,16),red);o.position.copy(dim===2?V(1,1,.05):V(0,0,0))}
+ if(index===1){let a=dim===2?V(-3,-3,.02):V(0,-2.4,0),b=dim===2?V(3,3,.02):V(0,2.4,0);rod(a,b,red,.047)}
+ if(dim===3&&index===3)for(let [x,z] of [[0,0],[1,1],[-1,1]])line(V(x,-2.4,z),V(x,2.4,z),0xffffff,1,true);
+}
+function info(){let d=data();$('#eq').replaceChildren(...d[2].map((s,i)=>{let el=document.createElement('span');el.style.color='#'+colors[i].toString(16);katex.render(s,el);return el}));if(moving){$('#answer').textContent='전환 중…';$('#eq').style.visibility='hidden';$('#why').textContent='';return}
+ $('#eq').style.visibility='visible';katex.render(d[3],$('#answer'));$('#why').textContent=d[4]}
+function choose(n,animate){index=n;start=current.map(row=>row.slice());moving=animate&&!matchMedia('(prefers-reduced-motion: reduce)').matches;begin=performance.now();if(!moving)current=data()[1];info();draw()}
+function space(d){dim=d;$('#kind').replaceChildren(...examples[d].map((row,i)=>new Option(row[0],i)));$('#d2').setAttribute('aria-pressed',d===2);$('#d3').setAttribute('aria-pressed',d===3);$('#hint').textContent=d===3?'드래그하여 회전 · 붉은색은 공통 해집합':'붉은색은 공통 해집합';view();choose(0,false)}
+$('#kind').onchange=e=>choose(+e.target.value,true);$('#d2').onclick=()=>space(2);$('#d3').onclick=()=>space(3);
+const canvas=renderer.domElement;canvas.onpointerdown=e=>{if(dim!==3)return;drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId)};canvas.onpointermove=e=>{if(!drag)return;yaw-=(e.clientX-drag[0])*.008;pitch=Math.max(-1.4,Math.min(1.4,pitch+(e.clientY-drag[1])*.008));drag=[e.clientX,e.clientY];view()};canvas.onpointercancel=canvas.onpointerup=()=>drag=null;
+window.onresize=view;space(2);function frame(now){if(moving){let t=Math.min(1,(now-begin)/580),f=t*t*(3-2*t);current=data()[1].map((row,i)=>row.map((v,j)=>THREE.MathUtils.lerp(start[i][j],v,f)));if(t===1){moving=false;info()}draw()}renderer.render(scene,camera);requestAnimationFrame(frame)}requestAnimationFrame(frame)
+</script></html>
