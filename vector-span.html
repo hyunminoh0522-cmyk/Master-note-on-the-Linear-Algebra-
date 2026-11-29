@@ -7,8 +7,8 @@
 @media(max-width:670px){main{height:auto;min-height:100svh}header{padding:8px 12px}#layout{display:flex;flex-direction:column}#stage{height:53svh;min-height:320px}aside{border-left:0;border-top:1px solid #33404d;display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:10px}section+section{margin:0;padding:0;border:0}#math{padding:5px 9px}#formula{font-size:13px}.chip{padding:3px 6px}#targetRow{grid-column:1/-1}}
 </style></head><body><main><header><div><small>LAY 1.3 / VECTOR EQUATIONS</small><h1>벡터가 생성하는 공간</h1></div><div class="switch" aria-label="좌표 공간"><button id="d2" aria-pressed="true">ℝ²</button><button id="d3" aria-pressed="false">ℝ³</button></div></header><div id="layout"><div id="stage"><canvas id="scene" aria-label="가중치에 따른 벡터합과 스팬"></canvas><div id="drag"></div><div id="math"><div id="formula"></div><div id="geometry"></div></div></div><aside>
 <section><label for="shape">생성벡터</label><select id="shape"><option value="ind">두 독립벡터</option><option value="one">한 벡터 u</option><option value="dep">같은 직선 · v = 2u</option><option value="zero">모두 영벡터</option></select><div id="base"></div></section>
-<section><label class="u" for="s">s · 첫째 가중치 <output id="sv"></output></label><input id="s" type="range" min="-2" max="2" step=".05" value="1"><label class="v" for="t">t · 둘째 가중치 <output id="tv"></output></label><input id="t" type="range" min="-2" max="2" step=".05" value="1"><div class="tools"><button class="chip" id="add">u + v</button><button class="chip" id="sub">u − v</button><button class="chip" id="neg">−u</button></div></section>
-<section><div class="legend"><b class="u">su</b> · <b class="v">tv</b> · <b class="sum">합벡터</b></div><button id="sweep">스팬 훑기</button><div id="note"></div></section><section id="targetRow"><label><input type="checkbox" id="target"> 목표점과 비교</label><select id="which" aria-label="목표점"><option value="in">평면 위 · (1, 1, 2)</option><option value="out">평면 밖 · (1, 1, 3)</option></select><div id="decision"></div></section></aside></div></main>
+<section><label class="u" for="s">s · 첫째 가중치 <output id="sv"></output></label><input id="s" type="range" min="-2" max="2" step=".05" value="1"><label class="v" for="t">t · 둘째 가중치 <output id="tv"></output></label><input id="t" type="range" min="-2" max="2" step=".05" value="1"><div id="third" hidden><label for="r" style="color:#83c167">r · 셋째 가중치 <output id="rv"></output></label><input id="r" style="accent-color:#83c167" type="range" min="-2" max="2" step=".05" value="1"></div><div class="tools"><button class="chip" id="add">u + v</button><button class="chip" id="sub">u − v</button><button class="chip" id="neg">−u</button></div></section>
+<section><div class="legend"><b class="u">su</b> · <b class="v">tv</b> · <b id="wLegend" hidden style="color:#83c167">rw · </b><b class="sum">합벡터</b></div><button id="sweep">스팬 훑기</button><div id="note"></div></section><section id="targetRow"><label><input type="checkbox" id="target"> 목표점과 비교</label><select id="which" aria-label="목표점"><option value="in">평면 위 · (1, 1, 2)</option><option value="out">평면 밖 · (1, 1, 3)</option></select><div id="decision"></div></section></aside></div></main>
 <script>console.warn('Scripts "build/three.js" and "build/three.min.js" are deprecated with r150+, and will be removed with r160. Please use ES Modules or alternatives: https://threejs.org/docs/index.html#manual/en/introduction/Installation'),
 /**
  * @license
@@ -25,6 +25,27 @@ try{renderer=new THREE.WebGLRenderer({canvas:$('scene'),antialias:true})}catch(e
 let dim=2,mode='ind',s=1,t=1,goalS=1,goalT=1,phase=0,scanning=false,yaw=-1.12,pitch=.47,drag=null,zoom=1;
 const u=V(1,0,0),v=V(.5,1,0),tu=u.clone(),tv=v.clone(),origin=V(),world=new THREE.Group();
 scene.add(world);
+const generatorW=V(), nextW=V();
+let r=0,goalR=0,coplanar=false;
+const shapes2=$('shape').innerHTML;
+const shapes3='<option value="ind">세 독립벡터 · 공간</option><option value="plane">세 벡터 · 같은 평면</option><option value="dep">세 벡터 · 같은 직선</option><option value="zero">모두 영벡터</option>';
+function result(){return comb(s,t).addScaledVector(generatorW,dim===3?r:0)}
+function thirdGeometry(partial){
+ const displacement=generatorW.clone().multiplyScalar(r);
+ arrow(origin,displacement,C.span);
+ objLine([partial,result()],C.span,1,true);
+ if(mode!=='ind')return;
+ const corners=[[-2,-2],[2,-2],[2,2],[-2,2]].map(([i,j])=>comb(i,j));
+ patch(corners,C.u,.07);
+ if(scanning&&!coplanar){
+  for(const height of [-2,2]){
+   const cap=corners.map(p=>p.clone().addScaledVector(generatorW,height));
+   objLine([...cap,cap[0]],C.span,.65);
+  }
+  for(const p of corners)objLine([p.clone().addScaledVector(generatorW,-2),p.clone().addScaledVector(generatorW,2)],C.span,.65);
+  patch(corners.map(p=>p.clone().add(displacement)),C.span,.18);
+ }
+}
 function objLine(points,color,opacity=1,dash=false){const mat=dash?new THREE.LineDashedMaterial({color,dashSize:.10,gapSize:.065,transparent:true,opacity}):new THREE.LineBasicMaterial({color,transparent:true,opacity});let o=new THREE.Line(new THREE.BufferGeometry().setFromPoints(points),mat);if(dash)o.computeLineDistances();world.add(o);return o}
 function arrow(a,b,color){let d=b.clone().sub(a),l=d.length();if(l<.015)return;let o=new THREE.ArrowHelper(d.normalize(),a,l,color,Math.min(.23,l*.27),Math.min(.12,l*.15));world.add(o)}
 function ball(p,color,size=.078){let o=new THREE.Mesh(new THREE.SphereGeometry(size,16,12),new THREE.MeshBasicMaterial({color}));o.position.copy(p);world.add(o)}
@@ -37,28 +58,38 @@ function axes(){for(let [dir,k] of [[V(1,0,0),'x'],[V(0,1,0),'y'],...(dim===3?[[
 function draw(){clearWorld();axes();let a=comb(s,0),b=comb(0,t),w=comb(s,t);
  if(scanning){if(mode==='ind'){patch([comb(-2,-2),comb(2,-2),comb(2,2),comb(-2,2)],C.span,.12);for(let k=-2;k<=2;k+=.5){objLine([comb(-2,k),comb(2,k)],C.span,.37);objLine([comb(k,-2),comb(k,2)],C.span,.37)}}else if(mode!=='zero'){let k=mode==='dep'?6:2;objLine([comb(-k,0),comb(k,0)],C.span,1)}else ball(origin,C.span,.12)}
  patch([origin,a,w,b],C.w,.09);objLine([a,w],C.v,.85,true);objLine([b,w],C.u,.85,true);
- arrow(origin,a,C.u);arrow(origin,b,C.v);arrow(origin,w,C.w);if(a.length()>.02)ball(a,C.u,.055);if(b.length()>.02)ball(b,C.v,.055);ball(w,C.w);
- if(dim===3&&mode==='ind'&&$('target').checked){let outside=$('which').value==='out',p=V(1,1,outside?3:2);ball(p,C.span,.12);if(outside)objLine([V(1,1,2),p],C.span,1,true)}
+ arrow(origin,a,C.u);arrow(origin,b,C.v);if(dim===3)thirdGeometry(w);arrow(origin,result(),C.w);if(a.length()>.02)ball(a,C.u,.055);if(b.length()>.02)ball(b,C.v,.055);ball(result(),C.w);
+ if(dim===3&&mode==='ind'&&$('target').checked){let outside=$('which').value==='out',p=V(1,1,outside?3:2);ball(p,0xf5f5ff,.095);if(outside)objLine([V(1,1,2),p],C.span,1,true)}
 }
-function cameraView(){let width=$('stage').clientWidth,height=$('stage').clientHeight,extent=zoom*(mode==='dep'?7:4.7),k=Math.max(extent*.83,extent*height/width);camera.left=-k*width/height;camera.right=-camera.left;camera.top=k;camera.bottom=-k;camera.near=.02;camera.far=100;camera.up.set(0,dim===2?1:0,dim===2?0:1);camera.position.copy(dim===2?V(0,0,18):V(18*Math.cos(yaw)*Math.cos(pitch),18*Math.sin(yaw)*Math.cos(pitch),18*Math.sin(pitch)));camera.lookAt(origin);camera.updateProjectionMatrix()}
+function cameraView(){let width=$('stage').clientWidth,height=$('stage').clientHeight,extent=zoom*(dim===3?(mode==='ind'?7:8):mode==='dep'?7:4.7),k=Math.max(extent*.83,extent*height/width);camera.left=-k*width/height;camera.right=-camera.left;camera.top=k;camera.bottom=-k;camera.near=.02;camera.far=100;camera.up.set(0,dim===2?1:0,dim===2?0:1);camera.position.copy(dim===2?V(0,0,18):V(18*Math.cos(yaw)*Math.cos(pitch),18*Math.sin(yaw)*Math.cos(pitch),18*Math.sin(pitch)));camera.lookAt(origin);camera.updateProjectionMatrix()}
 function resize(){if(renderer){renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize($('stage').clientWidth,$('stage').clientHeight,false)}cameraView();dirty=true}
 const fmt=n=>Number(n.toFixed(2)).toString(),tuple=p=>(dim===2?[p.x,p.y]:[p.x,p.y,p.z]).map(fmt).join(',');let lastTex='',dirty=true;
-function readout(){let tex='s u + t v = ('+tuple(comb(s,t))+')';if(tex!==lastTex){katex.render(tex,$('formula'));lastTex=tex}$('sv').textContent=fmt(s);$('tv').textContent=fmt(t)}
+function readout(){let tex=(dim===3?'s u + t v + r w = (':'s u + t v = (')+tuple(result())+')';if(tex!==lastTex){katex.render(tex,$('formula'));lastTex=tex}$('rv').textContent=fmt(r);$('sv').textContent=fmt(s);$('tv').textContent=fmt(t)}
 function stop(){if(scanning)$('note').textContent=$('note').dataset.original||'';scanning=false;$('sweep').textContent='스팬 훑기';dirty=true}
-function setup(d,reset=true){stop();dim=d;mode=$('shape').value;tu.set(1,0,d===3?1:0);tv.copy(mode==='ind'?(d===3?V(0,1,1):V(.5,1,0)):mode==='dep'?tu.clone().multiplyScalar(2):V());if(mode==='zero')tu.set(0,0,0);
+function setup(d,reset=true){stop();if(dim!==d)$('shape').innerHTML=d===3?shapes3:shapes2;
+ dim=d;coplanar=d===3&&$('shape').value==='plane';mode=coplanar?'ind':$('shape').value;
+ $('third').hidden=$('wLegend').hidden=d!==3;
+ goalR=d===3?1:0;$('r').value=goalR;
+ nextW.copy(d!==3||mode==='zero'?V():mode==='dep'?V(-1,0,-1):coplanar?V(1,1,2):V(0,0,1));
+ $('target').checked=false;$('decision').textContent='';tu.set(1,0,d===3?1:0);tv.copy(mode==='ind'?(d===3?V(0,1,1):V(.5,1,0)):mode==='dep'?tu.clone().multiplyScalar(2):V());if(mode==='zero')tu.set(0,0,0);
  if(reset){goalS=1;goalT=mode==='one'?0:1;$('s').value=goalS;$('t').value=goalT}if(mode==='one'){$('t').value=goalT=0}
  $('t').disabled=mode==='one';$('add').disabled=$('sub').disabled=mode==='one';$('base').textContent='u = ('+tuple(tu)+')'+(mode==='one'?'':' · v = ('+tuple(tv)+')');$('d2').setAttribute('aria-pressed',d===2);$('d3').setAttribute('aria-pressed',d===3);$('targetRow').hidden=d!==3||mode!=='ind';$('which').hidden=!$('target').checked;
  $('geometry').textContent=mode==='ind'?(d===2?'스팬 · 좌표평면 전체':'스팬 · 원점을 지나는 평면 z = x + y'):mode==='zero'?'스팬 · 원점 하나':'스팬 · u를 지나는 원점 직선';
  $('note').textContent=mode==='ind'?'한 가중치를 고정하면 직선 하나, 둘 다 바꾸면 평면을 훑는다.':mode==='dep'?'s + 2t가 같으면 두 가중치가 달라도 합이 같다.':mode==='one'?'s의 부호를 바꾸면 화살표가 원점을 지나 반대편으로 간다.':'두 가중치를 어떻게 골라도 합은 영벡터다.';
+ if(d===3){
+ $('base').textContent+=' · w = ('+tuple(nextW)+')';
+ $('geometry').textContent=mode==='ind'?(coplanar?'스팬 · 평면 z = x + y':'스팬 · 3차원 공간 전체'):mode==='dep'?'스팬 · 원점을 지나는 직선':'스팬 · 원점';
+ $('note').textContent=mode==='ind'?(coplanar?'w = u + v이므로 셋째 가중치를 바꿔도 평면 안에서 움직인다.':'s와 t를 고정하고 r을 움직여 보자. 합벡터가 첫 두 벡터의 평면을 벗어난다.'):mode==='dep'?'세 벡터가 한 직선에 있어 이동 방향은 하나다.':'가중치가 변해도 합은 원점이다.';
+ }
  if(renderer)$('drag').textContent=d===3?'드래그로 회전':'점선은 평행이동한 두 변';cameraView();dirty=true}
-function weights(a,b){stop();goalS=a;goalT=b;$('s').value=a;$('t').value=b}
-$('s').oninput=$('t').oninput=()=>weights(+$('s').value,+$('t').value);$('add').onclick=()=>weights(1,1);$('sub').onclick=()=>weights(1,-1);$('neg').onclick=()=>weights(-1,0);
+function weights(a,b,c=0){stop();goalR=c;$('r').value=c;goalS=a;goalT=b;$('s').value=a;$('t').value=b}
+$('s').oninput=$('t').oninput=$('r').oninput=()=>weights(+$('s').value,+$('t').value,+$('r').value);$('add').onclick=()=>weights(1,1);$('sub').onclick=()=>weights(1,-1);$('neg').onclick=()=>weights(-1,0);
 $('shape').onchange=()=>setup(dim);$('d2').onclick=()=>setup(2);$('d3').onclick=()=>setup(3);
-$('sweep').onclick=()=>{if(scanning){stop();goalS=s;goalT=t;return}$('note').dataset.original=$('note').textContent;scanning=true;phase=0;$('sweep').textContent='훑기 멈춤';$('note').textContent='초록색은 스팬에서 잘라 본 범위다. 가중치는 모든 실수 값을 가질 수 있다.';dirty=true};
-function target(){let on=$('target').checked;$('which').hidden=!on;$('decision').textContent=on?($('which').value==='out'?'같은 x, y에서 높이가 1만큼 커서 도달할 수 없다.':'s = 1, t = 1에서 목표에 도달한다.') :'';if(on)weights(1,1);dirty=true}
+$('sweep').onclick=()=>{if(scanning){stop();goalS=s;goalT=t;goalR=r;return}$('note').dataset.original=$('note').textContent;scanning=true;phase=0;$('sweep').textContent='훑기 멈춤';$('note').textContent='초록색은 스팬에서 잘라 본 범위다. 가중치는 모든 실수 값을 가질 수 있다.';dirty=true};
+function target(){let on=$('target').checked;$('which').hidden=!on;$('decision').textContent=on?($('which').value==='out'?'같은 x, y에서 높이가 1만큼 커서 도달할 수 없다.':'s = 1, t = 1에서 목표에 도달한다.') :'';if(on){const reachableOutside=!coplanar&&$('which').value==='out';if(reachableOutside)$('decision').textContent='r = 1이면 두 벡터의 평면 밖 목표에도 도달한다.';weights(1,1,reachableOutside?1:0)}dirty=true}
 $('target').onchange=$('which').onchange=target;const canvas=$('scene');canvas.onpointerdown=e=>{if(dim===3){drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId)}};canvas.onpointermove=e=>{if(drag){yaw-=(e.clientX-drag[0])*.008;pitch=Math.max(-1.45,Math.min(1.45,pitch+(e.clientY-drag[1])*.008));drag=[e.clientX,e.clientY];cameraView();dirty=true}};canvas.onpointerup=canvas.onpointercancel=()=>drag=null;
 new ResizeObserver(resize).observe($('stage'));let last=performance.now();setup(2);resize();
-function frame(now){let dt=Math.min(.08,(now-last)/1000);last=now;if(scanning){phase+=dt*.42;let p=phase%16,strip=Math.floor(p),f=p-strip;goalS=4*(strip%2?1-f:f)-2;goalT=mode==='one'?0:-2+4*(strip<8?strip:15-strip)/7;$('s').value=goalS;$('t').value=goalT}
- let f=1-Math.exp(-18*dt),moving=Math.abs(s-goalS)+Math.abs(t-goalT)+u.distanceTo(tu)+v.distanceTo(tv)>.0002;
- if(moving||dirty){u.lerp(tu,f);v.lerp(tv,f);s=THREE.MathUtils.lerp(s,goalS,f);t=THREE.MathUtils.lerp(t,goalT,f);if(!scanning&&Math.abs(s-goalS)<.001)s=goalS;if(!scanning&&Math.abs(t-goalT)<.001)t=goalT;if(u.distanceTo(tu)<.0001)u.copy(tu);if(v.distanceTo(tv)<.0001)v.copy(tv);draw();readout();renderer?.render(scene,camera);dirty=false}requestAnimationFrame(frame)}requestAnimationFrame(frame)
+function frame(now){let dt=Math.min(.08,(now-last)/1000);last=now;if(scanning){phase+=dt*.42;if(dim===3){goalR=2*Math.sin(phase);$('r').value=goalR;}let p=phase%16,strip=Math.floor(p),f=p-strip;goalS=4*(strip%2?1-f:f)-2;goalT=mode==='one'?0:-2+4*(strip<8?strip:15-strip)/7;$('s').value=goalS;$('t').value=goalT}
+ let f=1-Math.exp(-18*dt),moving=generatorW.distanceTo(nextW)+Math.abs(r-goalR)+Math.abs(s-goalS)+Math.abs(t-goalT)+u.distanceTo(tu)+v.distanceTo(tv)>.0002;
+ if(moving||dirty){generatorW.lerp(nextW,f);if(generatorW.distanceTo(nextW)<.0001)generatorW.copy(nextW);r=THREE.MathUtils.lerp(r,goalR,f);if(Math.abs(r-goalR)<.001)r=goalR;u.lerp(tu,f);v.lerp(tv,f);s=THREE.MathUtils.lerp(s,goalS,f);t=THREE.MathUtils.lerp(t,goalT,f);if(!scanning&&Math.abs(s-goalS)<.001)s=goalS;if(!scanning&&Math.abs(t-goalT)<.001)t=goalT;if(u.distanceTo(tu)<.0001)u.copy(tu);if(v.distanceTo(tv)<.0001)v.copy(tv);draw();readout();renderer?.render(scene,camera);dirty=false}requestAnimationFrame(frame)}requestAnimationFrame(frame)
 </script></body></html>
