@@ -4,7 +4,7 @@
 
 
 *{box-sizing:border-box}body{margin:0;background:#0e1117;color:#eff2f6;font:15px/1.5 system-ui,sans-serif}main{max-width:1600px;margin:auto;padding:18px}header,.bar,.weights,.actions,.legend{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{justify-content:space-between}small,.sub{font:12px monospace;color:#9aabba}h1{font-size:clamp(20px,3vw,31px);letter-spacing:-.06em;margin:2px 0}button,select{background:#202b37;color:inherit;border:1px solid #465466;border-radius:7px;font:inherit;padding:6px 10px;cursor:pointer}#pair{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0 8px}.plot{border:1px solid #303c4b;background:#10161d;border-radius:14px;overflow:hidden;position:relative}.plot h2{position:absolute;top:10px;left:13px;z-index:1;font-size:15px;margin:0;pointer-events:none}.plot canvas{display:block;width:100%;height:clamp(245px,43vh,440px);touch-action:none}.caption{padding:5px 12px;background:#171f29;color:#d1dbe4;font-variant-numeric:tabular-nums}.controls{display:grid;grid-template-columns:1.1fr 1fr;gap:10px}.card{border:1px solid #303c4b;border-radius:12px;background:#141b23;padding:12px 15px}.weights label{flex:1;min-width:70px;font-weight:600}.weights input{display:block;width:100%}.actions{margin-top:10px}.actions button{font-size:13px}.legend{font-size:13px;margin:5px 0;color:#aab7c5}.cyan{color:#58c4dd}.yellow{color:#f4d03f}.green{color:#83c167}.red{color:#fc6255}#equations{font-size:15px;overflow-x:auto}#state{font-weight:650;margin-top:8px}#reason{color:#b7c5d3;margin-top:4px}details{margin-top:10px}summary{cursor:pointer;color:#afc5d2}button:disabled{opacity:.45;cursor:default}[hidden]{display:none!important}@media(max-width:680px){main{padding:8px}#pair{gap:4px}.plot canvas{height:215px}.plot h2{font-size:13px}.controls{grid-template-columns:1fr}.caption{font-size:12px;padding:4px}.card{padding:9px}select{max-width:95vw}.legend{font-size:12px}}
-</style><main><header><div><small>LAY 1.4 / MATRIX EQUATION</small><h1>목표에 닿는 행렬곱</h1></div><div><label for="case">행렬 선택 </label><select id="case"><option>ℝ² → ℝ² · 모든 목표에 유일해</option><option selected>ℝ² → ℝ³ · 평면 위의 목표</option><option>ℝ² → ℝ² · 직선 위의 목표</option><option>ℝ³ → ℝ² · 모든 목표에 무한해</option></select></div></header><div id="pair"><div class="plot"><h2 id="ih"></h2><canvas id="input"></canvas><div class="caption" id="ic"></div></div><div class="plot"><h2 id="oh"></h2><canvas id="output"></canvas><div class="caption" id="oc"></div></div></div><div class="legend"><span class="cyan">첫째 열</span><span class="yellow">둘째 열</span><span class="green" id="l3">셋째 열</span><span class="red">● 실제 출력</span><span>◎ 목표 b</span><span id="rotate">· 3D 그림은 드래그로 회전</span></div>
+.warp{margin:14px 0;padding:12px;background:#141b23;border:1px solid #303c4b;border-radius:14px}.warphead,.timeline{display:flex;align-items:center;gap:10px}.warphead{justify-content:space-between;margin-bottom:9px}.warphead h2{font-size:18px;margin:0}.timeline{margin:9px 0;font-size:13px}.timeline input{flex:1;min-width:50px;accent-color:#58c4dd}.timeline output{width:38px}.warp .plot canvas{height:clamp(230px,38vh,390px)}#waypoint{position:absolute;left:12px;top:8px;color:#d2dbe4;font-size:13px;pointer-events:none}#warpEq{font-size:13px;overflow-x:auto;color:#c6d7e4;margin-top:5px}.warphead button{font-size:13px}</style><main><header><div><small>LAY 1.4 / MATRIX EQUATION</small><h1>목표에 닿는 행렬곱</h1></div><div><label for="case">행렬 선택 </label><select id="case"><option>ℝ² → ℝ² · 모든 목표에 유일해</option><option selected>ℝ² → ℝ³ · 평면 위의 목표</option><option>ℝ² → ℝ² · 직선 위의 목표</option><option>ℝ³ → ℝ² · 모든 목표에 무한해</option><option>ℝ² → ℝ² · 90° 회전</option></select></div></header><section class="warp"><div class="warphead"><h2>공간에 행렬 적용하기</h2><div class="bar"><button id="replay">처음부터 재생</button><button id="pause">재생</button></div></div><div class="plot"><canvas id="warp" aria-label="행렬 적용 전후의 격자와 기저벡터"></canvas><div id="waypoint"></div></div><div class="timeline"><label for="progress">입력 격자</label><input id="progress" type="range" min="0" max="100" value="0"><span>변환된 격자</span><output id="percent"></output></div><div id="warpNote"></div><div id="basisMap" class="legend"></div><div id="warpEq"></div><details><summary>중간 장면은 어떻게 읽나?</summary>행렬 A는 각 점의 최종 위치를 정한다. 여기서는 출발점과 도착점을 직선으로 이어 중간 격자를 그린다. 90° 회전 예제는 각도를 조금씩 늘려 회전 경로를 보여준다. 입력과 출력의 차원이 다르면 2차원 평면을 높이 0에 놓고 비교한다.</details></section><div id="pair"><div class="plot"><h2 id="ih"></h2><canvas id="input"></canvas><div class="caption" id="ic"></div></div><div class="plot"><h2 id="oh"></h2><canvas id="output"></canvas><div class="caption" id="oc"></div></div></div><div class="legend"><span class="cyan">첫째 열</span><span class="yellow">둘째 열</span><span class="green" id="l3">셋째 열</span><span class="red">● 실제 출력</span><span>◎ 목표 b</span><span id="rotate">· 3D 그림은 드래그로 회전</span></div>
 <div class="controls"><div class="card"><div id="equations"></div><div class="legend" id="sumline"></div><div id="state"></div><div id="reason"></div><details open><summary>피벗으로 판정하기</summary><div id="pivot"></div></details></div><div class="card"><div class="weights" id="weights"></div><div class="actions"><button id="meet"></button><button id="shift">같은 출력 · 다른 입력</button><button id="switch"></button></div><label><input type="checkbox" id="stages"> 열벡터 머리–꼬리 경로 강조</label></div></div></main>
 <script>console.warn('Scripts "build/three.js" and "build/three.min.js" are deprecated with r150+, and will be removed with r160. Please use ES Modules or alternatives: https://threejs.org/docs/index.html#manual/en/introduction/Installation'),
 /**
@@ -22,12 +22,14 @@ const cases=[
  {A:[[1,0,1],[0,1,0]],b:[1,1],sol:[1,1,0],delta:[-1,0,1],rank:2,note:'모든 행에 피벗이 있어 어느 목표든 만들 수 있다. 첫째 입력을 줄이고 셋째 입력을 그만큼 늘리면 출력이 그대로다.'}
 ];
 const fmt=n=>Number(n.toFixed(2)), tuple=a=>'('+a.map(fmt).join(', ')+')', asVec=a=>V(...a), matrix=A=>'\\begin{bmatrix}'+A.map(row=>row.join('&')).join('\\\\')+'\\end{bmatrix}', mul=(A,x)=>A.map(row=>row.reduce((s,c,i)=>s+c*x[i],0));
+cases.push({A:[[0,-1],[1,0]],b:[-1,2],sol:[2,1],rank:2,note:'기저와 격자가 함께 반시계 방향으로 90° 회전한다. 길이와 각도가 보존된다.'});
+let fraction=0,playing=false;
 let cfg=cases[1],x=[],goal=[],out=false,dirty=true,other=false;const target=()=>out?cfg.outside:cfg.b;
 function viewport(id){let canvas=$(id),scene=new THREE.Scene(),camera=new THREE.OrthographicCamera(.1,1,1,.1,.1,100),renderer;
  try{renderer=new THREE.WebGLRenderer({canvas,antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setClearColor(0x10161d)}catch{}
  let view={canvas,scene,camera,renderer,az:-1.03,el:.49,drag:null,dim:2};
  canvas.onpointerdown=e=>{if(view.dim===3){view.drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId)}};canvas.onpointermove=e=>{if(view.drag){view.az-=(e.clientX-view.drag[0])*.008;view.el=Math.max(-1.4,Math.min(1.4,view.el+(e.clientY-view.drag[1])*.008));view.drag=[e.clientX,e.clientY];dirty=true}};canvas.onpointerup=canvas.onpointercancel=()=>view.drag=null;new ResizeObserver(()=>{dirty=true}).observe(canvas);return view}
-const left=viewport('input'),right=viewport('output'),textures={};
+const left=viewport('input'),right=viewport('output'),warp=viewport('warp'),textures={};
 function clear(view){view.scene.traverse(o=>{if(!o.parent?.isArrowHelper&&o.parent?.type!=='ArrowHelper')o.geometry?.dispose();o.material?.dispose()});view.scene.clear()}
 function line(g,a,b,c,alpha=1){g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([a,b]),new THREE.LineBasicMaterial({color:c,transparent:true,opacity:alpha})))}
 function arrow(g,a,b,c){let v=b.clone().sub(a),n=v.length();if(n>.015)g.add(new THREE.ArrowHelper(v.normalize(),a,n,c,Math.min(.22,n*.28),Math.min(.13,n*.18)))}
@@ -35,6 +37,41 @@ function dot(g,p,c,r=.085){let o=new THREE.Mesh(new THREE.SphereGeometry(r,16,12
 function text(g,str,p){if(!textures[str]){let c=document.createElement('canvas');c.width=128;c.height=64;let a=c.getContext('2d');a.font='italic 42px serif';a.fillStyle='#c1cfdd';a.fillText(str,4,44);textures[str]=new THREE.CanvasTexture(c)}let o=new THREE.Sprite(new THREE.SpriteMaterial({map:textures[str],depthTest:false}));o.position.copy(p);o.scale.set(.68,.34,1);g.add(o)}
 function base(view,n,scale){clear(view);view.dim=n;let {scene:g,camera:c,renderer,canvas}=view,w=canvas.clientWidth,h=canvas.clientHeight,k=Math.max(scale,scale*h/w);if(renderer&&(canvas.width!==Math.floor(w*renderer.getPixelRatio())||canvas.height!==Math.floor(h*renderer.getPixelRatio())))renderer.setSize(w,h,false);c.left=-k*w/h;c.right=-c.left;c.top=k;c.bottom=-k;c.up.set(0,n===2?1:0,n===2?0:1);c.position.copy(n===2?V(0,0,18):V(18*Math.cos(view.az)*Math.cos(view.el),18*Math.sin(view.az)*Math.cos(view.el),18*Math.sin(view.el)));c.lookAt(V());c.updateProjectionMatrix();for(let i=-4;i<=4;i++){line(g,V(i,-4),V(i,4),0xa9bbc9,.12);line(g,V(-4,i),V(4,i),0xa9bbc9,.12)}for(let [i,v] of [V(1),V(0,1),V(0,0,1)].slice(0,n).entries()){line(g,v.clone().multiplyScalar(-4),v.clone().multiplyScalar(4),0x9cb3c8,.55);text(g,(view===left?'x':'y')+['₁','₂','₃'][i],v.clone().multiplyScalar(4.2))}}
 function targetRing(view,p){let o=new THREE.Mesh(new THREE.RingGeometry(.15,.19,32),new THREE.MeshBasicMaterial({color:0xf4f7fa,side:THREE.DoubleSide,depthTest:false}));o.quaternion.copy(view.camera.quaternion);o.position.copy(p);o.renderOrder=4;view.scene.add(o)}
+function warpPoint(point,tau){
+ if(cfg===cases[4])return point.clone().applyAxisAngle(V(0,0,1),tau*Math.PI/2);
+ const coords=point.toArray().slice(0,cfg.A[0].length);
+ return point.clone().lerp(asVec(mul(cfg.A,coords)),tau);
+}
+function warpedGrid(n,tau){
+ const pts=[];
+ function edge(a,b){pts.push(warpPoint(a,tau),warpPoint(b,tau))}
+ for(let i=-2;i<=2;i++){
+  const levels=n===3?[-2,-1,0,1,2]:[0];
+  for(const z of levels){edge(V(-2,i,z),V(2,i,z));edge(V(i,-2,z),V(i,2,z))}
+  if(n===3)for(let j=-2;j<=2;j++)edge(V(i,j,-2),V(i,j,2));
+ }
+ const geometry=new THREE.BufferGeometry().setFromPoints(pts);
+ warp.scene.add(new THREE.LineSegments(geometry,new THREE.LineBasicMaterial({color:0x58c4dd,transparent:true,opacity:n===3?.35:.65})));
+}
+function renderWarp(){
+ const n=x.length,m=cfg.A.length,d=Math.max(n,m),y=mul(cfg.A,x);
+ base(warp,d,Math.max(4.1,...y.map(v=>Math.abs(v)+.65)));
+ warpedGrid(n,fraction);
+ const unit=[V(1),V(0,1),V(0,0,1)].slice(0,n);
+ unit.forEach((e,i)=>{const ep=warpPoint(e,fraction);arrow(warp.scene,V(),ep,colors[i]);dot(warp.scene,ep,colors[i],.055)});
+ const p=warpPoint(asVec(x),fraction);
+ arrow(warp.scene,V(),p,red);dot(warp.scene,p,red,.10);targetRing(warp,asVec(target()));
+ warp.renderer?.render(warp.scene,warp.camera);
+ $('progress').value=Math.round(fraction*100);$('percent').textContent=Math.round(fraction*100)+'%';
+ $('waypoint').textContent=(fraction===0?'출발 · 입력 격자':fraction===1?'도착 · 열공간':'이동 중 · 격자의 모든 점에 같은 변환 적용')+(d===3?'  /  드래그로 회전':'');
+ $('warpNote').textContent=['정사각형의 가로 변은 그대로이고 세로 변이 오른쪽으로 기울어 평행사변형이 된다.','입력 격자를 높이 0에 놓았다. 각 점의 높이가 두 입력 좌표의 합이 될 때까지 격자가 기울어진다.','두 기저가 같은 방향으로 모인다. 마지막에는 격자 전체가 한 직선에 포개진다.','셋째 기저가 첫째 기저에 포개지며 입체 격자가 높이 0인 출력 평면에 납작해진다.','두 기저가 직각을 유지한 채 반시계 방향으로 90° 돈다.'][cases.indexOf(cfg)];
+ const coords=p.toArray().slice(0,d);
+ $('warpEq').textContent='빨간 점   '+tuple(x)+'   →   '+tuple(coords)+'   →   '+tuple(y)+'    ·    흰 고리 = 목표 b';
+}
+function setPlaying(value){playing=value;$('pause').textContent=value?'일시 정지':'재생'}
+$('replay').onclick=()=>{fraction=0;setPlaying(true);dirty=true};
+$('pause').onclick=()=>{if(fraction===1)fraction=0;setPlaying(!playing);dirty=true};
+$('progress').oninput=e=>{setPlaying(false);fraction=Number(e.target.value)/100;dirty=true};
 function draw(){let y=mul(cfg.A,x),b=target(),m=y.length,n=x.length;let ymax=Math.max(4.5,...y.map(Math.abs));base(left,n,4.7);base(right,m,m===3?Math.max(5,ymax*1.18):ymax+.3);let a=left.scene,g=right.scene;arrow(a,V(),asVec(x),0xd2e3f0);dot(a,asVec(x),0xe8f5ff);
  if(cfg.delta&&!out){let p=asVec(cfg.sol),d=asVec(cfg.delta);line(a,p.clone().addScaledVector(d,-3),p.clone().addScaledVector(d,3),0x83c167,.8)}
  if(cfg.rank===1)line(g,V(-4,0),V(4,0),0x83c167,1);
@@ -47,9 +84,10 @@ function draw(){let y=mul(cfg.A,x),b=target(),m=y.length,n=x.length;let ymax=Mat
 }
 function move(values){goal=values.slice();goal.forEach((v,i)=>{$('w'+i).value=v;$('num'+i).textContent=fmt(v)});dirty=true}
 function panel(){let b=target(),m=b.length,n=goal.length;
+ $('basisMap').textContent='도착할 때   '+goal.map((_,i)=>['파랑 e₁','노랑 e₂','초록 e₃'][i]+' → '+tuple(cfg.A.map(row=>row[i]))).join('   ·   ')+'   /   각 기저의 도착점이 A의 해당 열이다.';
  katex.render('A='+matrix(cfg.A)+',\\quad b='+matrix(b.map(c=>[c])),$('equations'));$('reason').textContent=cfg.note;$('pivot').textContent='계수행렬 피벗 '+cfg.rank+'개 / '+m+'행 · '+(out?'첨가열에도 피벗 → 모순행, 해 없음':('첨가열 피벗 없음 → '+(cfg.rank===n?'유일해':'자유변수 '+(n-cfg.rank)+'개, 무한해')))+(out&&cfg===cases[2]?' · 첨가행렬은 모든 행에 피벗이 있는데도 모순이다.':'');
  $('switch').hidden=!cfg.outside;$('switch').textContent=out?'도달 가능한 목표로':'열공간 밖으로 목표 이동';$('meet').textContent=out?'불일치 확인':'목표에 맞추기';$('shift').hidden=!cfg.delta;$('shift').disabled=out;$('l3').hidden=n!==3;$('rotate').hidden=n!==3&&m!==3;$('ih').textContent='입력 x · ℝ'+(n===2?'²':'³');$('oh').textContent='출력 Ax · ℝ'+(m===2?'²':'³');dirty=true}
-function setup(){cfg=cases[$('case').selectedIndex];out=false;other=false;x=cfg.sol.map(()=>0);goal=x.slice();$('weights').replaceChildren();goal.forEach((_,i)=>{let l=document.createElement('label');l.style.color=['#58c4dd','#f4d03f','#83c167'][i];l.innerHTML='x'+['₁','₂','₃'][i]+' = <output id="num'+i+'">0</output><input id="w'+i+'" type="range" min="-3" max="3" step=".05" value="0">';$('weights').append(l);$('w'+i).oninput=e=>{let v=goal.slice();v[i]=+e.target.value;move(v)}});panel()}
+function setup(){cfg=cases[$('case').selectedIndex];out=false;other=false;fraction=0;setPlaying(false);x=cfg.sol.slice();goal=x.slice();$('weights').replaceChildren();goal.forEach((_,i)=>{let l=document.createElement('label');l.style.color=['#58c4dd','#f4d03f','#83c167'][i];l.innerHTML='x'+['₁','₂','₃'][i]+' = <output id="num'+i+'">0</output><input id="w'+i+'" type="range" min="-3" max="3" step=".05" value="0">';$('weights').append(l);$('w'+i).oninput=e=>{let v=goal.slice();v[i]=+e.target.value;move(v)}});move(goal);panel()}
 $('case').onchange=setup;$('switch').onclick=()=>{out=!out;other=false;panel()};$('meet').onclick=()=>{other=false;move(cfg.sol)};$('shift').onclick=()=>{other=!other;move(cfg.sol.map((v,i)=>v+(other?cfg.delta[i]:0)))};$('stages').onchange=()=>dirty=true;
-setup();let last=performance.now();function frame(now){let dt=Math.min(.08,(now-last)/1000);last=now;let moving=x.some((v,i)=>v!==goal[i]);if(moving||dirty){x=x.map((v,i)=>Math.abs(v-goal[i])<.001?goal[i]:THREE.MathUtils.lerp(v,goal[i],1-Math.exp(-14*dt)));draw();dirty=false}requestAnimationFrame(frame)}requestAnimationFrame(frame);
+setup();let previousFraction=-1;let last=performance.now();function frame(now){let dt=Math.min(.08,(now-last)/1000);last=now;if(playing){fraction=Math.min(1,fraction+dt/3.5);if(fraction===1)setPlaying(false)}let moving=x.some((v,i)=>v!==goal[i]);if(moving||dirty||playing||fraction!==previousFraction){x=x.map((v,i)=>Math.abs(v-goal[i])<.001?goal[i]:THREE.MathUtils.lerp(v,goal[i],1-Math.exp(-14*dt)));if(moving||dirty)draw();renderWarp();previousFraction=fraction;dirty=false}requestAnimationFrame(frame)}requestAnimationFrame(frame);
 </script></html>
