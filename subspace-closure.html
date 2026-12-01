@@ -246,5 +246,10 @@ get('example').onclick=()=>{
  if(['quadrant','octant'].includes(shape))get('operation').selectedIndex=1;
  preset();
 };
-preset();
+if(new URLSearchParams(location.search).get('space')==='3'){
+ get('dimension').selectedIndex=1;
+ get('dimension').onchange();
+}else{
+ preset();
+}
 </script></body></html>
