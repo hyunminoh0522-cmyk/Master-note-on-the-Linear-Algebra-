@@ -253,8 +253,8 @@ function render(s) {
   node('progress-value').value = ode ? format(s * duration) + ' s' : Math.round(s * 100) + '%';
   const matrix = mapping(s);
   const [x, y] = apply(matrix, selectedVector()).map(format);
-  const basis = scenes[mode].eigen.length === 2 ? ',\quad v_2\mapsto ' + format(matrix[2] + matrix[3]) + 'v_2' : '';
-  const tex = 'v_1\mapsto ' + format(matrix[0]) + 'v_1' + basis + ',\quad x\mapsto (' + x + ',' + y + ')';
+  const basis = scenes[mode].eigen.length === 2 ? ',\\quad v_2\\mapsto ' + format(matrix[2] + matrix[3]) + 'v_2' : '';
+  const tex = 'v_1\\mapsto ' + format(matrix[0]) + 'v_1' + basis + ',\\quad x\\mapsto (' + x + ',' + y + ')';
   if (tex !== lastReadout) {
     math('live', tex);
     lastReadout = tex;
@@ -300,8 +300,8 @@ function selectMode(value) {
   input.value = 'mix';
   node('prefix').textContent = ode ? '녹색 곡선은 선택한 초기값에서 출발한 해의 궤적이에요.' : '진행률 0%는 원래 격자, 100%는 A를 한 번 적용한 격자예요.';
   const [a, b, c, d] = current.matrix;
-  math('scene-matrix', 'A=\begin{bmatrix}' + a + '&' + b + '\\' + c + '&' + d + '\end{bmatrix},\quad\lambda=' + current.eigen.join(',\,'));
-  math('law', ode ? "x'=Ax,\quad x(t)=e^{\lambda t}v\quad(x(0)=v)" : 'A_s=(1-s)I+sA,\quad A_s v=(1-s+s\lambda)v');
+  math('scene-matrix', 'A=\\begin{bmatrix}' + a + '&' + b + '\\\\' + c + '&' + d + '\\end{bmatrix},\\quad\\lambda=' + current.eigen.join(',\\,'));
+  math('law', ode ? "x'=Ax,\\quad x(t)=e^{\\lambda t}v\\quad(x(0)=v)" : 'A_s=(1-s)I+sA,\\quad A_s v=(1-s+s\\lambda)v');
   render(0);
 }
 progress.addEventListener('input', () => {stop(); render(progress.valueAsNumber);});
