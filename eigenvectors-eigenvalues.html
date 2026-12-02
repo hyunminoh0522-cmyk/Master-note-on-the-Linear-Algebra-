@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lay §5.1 · 고유벡터와 고윳값</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<style>
+
+:root{color-scheme:dark;--bg:#0e1117;--panel:#171d27;--edge:#2b3544;--text:#edf3fb;--muted:#aab8ca;--cyan:#58c4dd;--yellow:#f4d03f;--green:#83c167;--red:#fc6255}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 "Pretendard","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif}
+main{max-width:1300px;margin:auto;padding:26px clamp(12px,3vw,38px)}
+header{padding-bottom:20px}
+header p{color:var(--cyan);font-size:.8rem;margin:0 0 4px}
+h1{margin:0;font-size:clamp(25px,4vw,42px);letter-spacing:-.05em}
+.modes{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+button,select{font:inherit;border:1px solid var(--edge);background:var(--panel);border-radius:8px;color:var(--text);padding:8px 12px}
+button{cursor:pointer}
+button[aria-pressed="true"]{border-color:var(--cyan);color:var(--cyan);background:#14252e}
+:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(248px,290px);gap:12px;align-items:start}
+.stage,.controls{border:1px solid var(--edge);border-radius:12px;background:var(--panel)}
+.stage{position:relative;overflow:hidden;background:var(--bg);min-height:400px;height:min(67vh,610px)}
+#viewport{position:absolute;inset:0}
+canvas{display:block}
+.legend{position:absolute;left:12px;top:12px;display:flex;gap:5px 13px;flex-wrap:wrap;font-size:.8rem;background:#0e1117d9;border-radius:7px;padding:4px 8px;max-width:calc(100% - 24px);pointer-events:none}
+.legend span{white-space:nowrap}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;background:var(--color)}
+.readout{position:absolute;bottom:12px;left:12px;padding:8px 11px;border:1px solid var(--edge);border-radius:8px;background:#121821ee;max-width:calc(100% - 24px);overflow:auto;font-size:clamp(11px,2.65vw,15px)}
+.readout div+div{margin-top:4px}
+.controls{padding:14px;display:grid;gap:13px}
+.controls label{display:grid;gap:5px}
+.controls h2{font-size:1rem;margin:0}
+.controls p{margin:0;color:var(--muted);font-size:.86rem}
+.playline{display:flex;gap:7px}
+.playline button:first-child{flex:1}
+input[type=range]{width:100%;accent-color:var(--cyan);margin:0}
+.fieldhead{display:flex;align-items:baseline;justify-content:space-between;gap:6px}
+output{font-variant-numeric:tabular-nums;color:var(--cyan)}
+#scene-matrix{margin-top:3px}
+#fallback{position:absolute;inset:16%;display:grid;place-items:center;text-align:center}
+[hidden]{display:none!important}
+@media(max-width:720px){.layout{grid-template-columns:1fr}.stage{height:52vh;min-height:340px}.controls{grid-template-columns:1fr 1fr}.controls h2,.controls p,.controls .playline,.controls #timeline-field{grid-column:1/-1}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<main>
+<header><p>Lay §5.1</p><h1>고유벡터와 고윳값</h1></header>
+<nav class="modes" aria-label="시각화 장면">
+  <button type="button" data-mode="stretch" aria-pressed="true">전단과 스케일</button>
+  <button type="button" data-mode="collapse" aria-pressed="false">뒤집힘과 붕괴</button>
+  <button type="button" data-mode="shear" aria-pressed="false">고유직선이 하나인 경우</button>
+  <button type="button" data-mode="ode" aria-pressed="false">미분방정식</button>
+</nav>
+<div class="layout">
+  <section class="stage" aria-label="입력 격자와 변환 격자">
+    <div id="viewport" role="img" aria-label="입력 격자와 고유직선 위에서 움직이는 화살표"></div>
+    <div class="legend">
+      <span style="--color:var(--cyan)">첫째 고유직선</span>
+      <span id="second-legend" style="--color:var(--yellow)">둘째 고유직선</span>
+      <span style="--color:var(--red)" id="mixed-legend">일반 입력</span>
+      <span style="--color:var(--green)" id="path-legend" hidden>해의 궤적</span>
+    </div>
+    <div class="readout" aria-label="현재 변환 수식">
+      <div id="law"></div><div id="live"></div>
+    </div>
+    <p id="fallback" hidden>이 기기에서 WebGL 장면을 열 수 없어요. 오른쪽 수식과 설명으로 각 변환의 결과를 확인할 수 있어요.</p>
+  </section>
+  <section class="controls" aria-label="장면 설정">
+    <h2 id="scene-title"></h2>
+    <div id="scene-matrix"></div>
+    <p id="explanation"></p>
+    <div class="playline"><button type="button" id="play">재생</button><button type="button" id="reset">처음으로</button></div>
+    <label id="timeline-field"><span class="fieldhead"><span id="timeline-label">변환 진행률</span><output id="progress-value">0%</output></span><input type="range" id="progress" min="0" max="1" step="0.001" value="0"></label>
+    <label><span>입력 벡터</span><select id="input">
+      <option value="mix">두 방향이 섞인 입력</option><option value="v1">첫째 고유벡터</option><option value="v2">둘째 고유벡터</option>
+    </select></label>
+    <label id="grid-field"><span>격자 표시</span><select id="grid"><option value="both">입력과 출력</option><option value="output">출력만</option></select></label>
+    <p id="prefix"></p>
+  </section>
+</div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script>
+'use strict';
+const scenes = {
+  stretch: {
+    title: '격자가 비틀려도 남는 직선', matrix: [2, -1.5, 0, 0.5], eigen: [2, 0.5],
+    explanation: '청록 화살표는 두 배가 되고, 노랑 화살표는 절반이 돼요. 두 방향이 섞인 빨강 화살표는 각 성분의 배율이 달라 기울기가 바뀌어요.'
+  },
+  collapse: {
+    title: '음수와 0인 고윳값', matrix: [-1, 1, 0, 0], eigen: [-1, 0],
+    explanation: '청록 화살표는 같은 직선에서 반대 향으로 뒤집혀요. 노랑 화살표는 원점에 닿고, 출력 격자는 청록 직선으로 납작해져요.'
+  },
+  shear: {
+    title: '한 직선만 보존하는 전단', matrix: [1, 1, 0, 1], eigen: [1],
+    explanation: '수직 성분이 있는 화살표에는 오른쪽 이동이 더해져요. 가로축의 화살표만 원래 벡터와 같고, 이 행렬의 고유직선은 가로축 하나예요.'
+  },
+  ode: {
+    title: '고유벡터에서 시작한 해', matrix: [-1, 2, 0, 1], eigen: [-1, 1],
+    explanation: '청록 방향의 성분은 줄고 노랑 방향의 성분은 커져요. 입력을 고유벡터 하나로 바꿔 해가 직선 위에서만 움직이는지 확인해 보세요.'
+  }
+};
+const node = id => document.getElementById(id);
+const progress = node('progress');
+const input = node('input');
+const grid = node('grid');
+const v1 = [1, 0];
+const v2 = [1, 1];
+const duration = 1.4;
+let mode = 'stretch';
+let phase = 0;
+let started = null;
+let animation = 0;
+let lastReadout = '';
+const format = n => Number(n.toFixed(2)).toString();
+const mix = (a, b, s) => a + (b - a) * s;
+const apply = (matrix, [x, y]) => [matrix[0] * x + matrix[1] * y, matrix[2] * x + matrix[3] * y];
+const vector = (x, y) => new THREE.Vector3(x, y, 0);
+function math(id, tex) {
+  if (window.katex) window.katex.render(tex, node(id), {throwOnError: false});
+  else node(id).textContent = tex;
+}
+function flow(t) {
+  const stable = Math.exp(-t);
+  const unstable = Math.exp(t);
+  return [stable, unstable - stable, 0, unstable];
+}
+function mapping(s) {
+  if (mode === 'ode') return flow(duration * s);
+  const [a, b, c, d] = scenes[mode].matrix;
+  return [mix(1, a, s), s * b, s * c, mix(1, d, s)];
+}
+function selectedVector() {
+  if (input.value === 'v1') return v1;
+  if (input.value === 'v2') return v2;
+  if (mode === 'shear') return [0.35, 1.35];
+  return [1.75, 0.9];
+}
+function makeSegments(count, color, opacity, depth) {
+  const buffer = new THREE.BufferGeometry();
+  buffer.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6 * count), 3));
+  const material = new THREE.LineBasicMaterial({color, transparent: opacity < 1, opacity, depthTest: false});
+  const line = new THREE.LineSegments(buffer, material);
+  line.renderOrder = depth;
+  line.frustumCulled = false;
+  return line;
+}
+function setSegments(line, points) {
+  const attr = line.geometry.getAttribute('position');
+  points.forEach(([a, b], index) => {
+    attr.setXYZ(2 * index, a[0], a[1], 0);
+    attr.setXYZ(2 * index + 1, b[0], b[1], 0);
+  });
+  attr.needsUpdate = true;
+}
+function createArrow(color, order, opacity = 1) {
+  const arrow = new THREE.ArrowHelper(vector(1, 0), vector(0, 0), 1, color);
+  for (const part of [arrow.line, arrow.cone]) {
+    part.renderOrder = order;
+    part.material.depthTest = false;
+    part.material.transparent = opacity < 1;
+    part.material.opacity = opacity;
+  }
+  return arrow;
+}
+function setArrow(arrow, point) {
+  const length = Math.hypot(...point);
+  arrow.visible = length > 0.005;
+  if (!arrow.visible) return;
+  arrow.setDirection(vector(point[0] / length, point[1] / length));
+  arrow.setLength(length, Math.min(length * 0.34, 0.22), Math.min(length * 0.24, 0.14));
+}
+function makeGraph() {
+  const renderer = new THREE.WebGLRenderer({antialias: true});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  const stage = node('viewport');
+  stage.append(renderer.domElement);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0e1117);
+  const camera = new THREE.OrthographicCamera(-7, 7, 5, -5, 0.1, 30);
+  camera.position.set(0, 0, 10);
+  const gridLines = [];
+  for (let i = -10; i <= 10; i++) gridLines.push([[i, -13], [i, 13]], [[-13, i], [13, i]]);
+  const original = makeSegments(gridLines.length, 0x8692a3, 0.15, 0);
+  const transformed = makeSegments(gridLines.length, 0x83c167, 0.28, 1);
+  const axes = makeSegments(2, 0x8692a3, 0.36, 2);
+  const line1 = makeSegments(1, 0x58c4dd, 0.75, 3);
+  const line2 = makeSegments(1, 0xf4d03f, 0.75, 3);
+  const trace = makeSegments(48, 0x83c167, 0.9, 4);
+  const arrow1 = createArrow(0x58c4dd, 6);
+  const arrow2 = createArrow(0xf4d03f, 6);
+  const mixed = createArrow(0xfc6255, 7);
+  const ghost = createArrow(0xfca49c, 5, 0.3);
+  const zero = new THREE.Mesh(new THREE.CircleGeometry(0.12, 24), new THREE.MeshBasicMaterial({color: 0xf4d03f, depthTest: false}));
+  zero.renderOrder = 7;
+  setSegments(original, gridLines);
+  setSegments(axes, [[[-50, 0], [50, 0]], [[0, -50], [0, 50]]]);
+  setSegments(line1, [[[-50, 0], [50, 0]]]);
+  setSegments(line2, [[[-50, -50], [50, 50]]]);
+  scene.add(original, transformed, axes, line1, line2, trace, arrow1, arrow2, mixed, ghost, zero);
+  function render(s) {
+    const current = scenes[mode];
+    const matrix = mapping(s);
+    const initial = selectedVector();
+    original.visible = grid.value === 'both';
+    line2.visible = current.eigen.length === 2;
+    setSegments(transformed, gridLines.map(([a, b]) => [apply(matrix, a), apply(matrix, b)]));
+    const image1 = apply(matrix, v1);
+    const image2 = apply(matrix, v2);
+    setArrow(arrow1, image1);
+    setArrow(arrow2, image2);
+    arrow2.visible = arrow2.visible && line2.visible;
+    zero.visible = line2.visible && Math.hypot(...image2) <= 0.005;
+    setArrow(mixed, apply(matrix, initial));
+    mixed.visible = mixed.visible && input.value === 'mix';
+    setArrow(ghost, initial);
+    ghost.visible = grid.value === 'both' && s > 0.002;
+    trace.visible = mode === 'ode' && s > 0;
+    if (trace.visible) {
+      const points = Array.from({length: 49}, (_, i) => apply(flow(duration * s * i / 48), initial));
+      setSegments(trace, points.slice(1).map((point, i) => [points[i], point]));
+    }
+    renderer.render(scene, camera);
+  }
+  new ResizeObserver(() => {
+    const {width, height} = stage.getBoundingClientRect();
+    if (!width || !height) return;
+    const aspect = width / height;
+    const vertical = Math.max(4.7, 4.1 / aspect);
+    camera.top = vertical;
+    camera.bottom = -vertical;
+    camera.left = -vertical * aspect;
+    camera.right = vertical * aspect;
+    camera.updateProjectionMatrix();
+    renderer.setSize(width, height);
+    render(phase);
+  }).observe(stage);
+  return render;
+}
+let renderGraph;
+try { renderGraph = makeGraph(); } catch (error) {
+  node('fallback').hidden = false;
+  console.warn(error);
+}
+function render(s) {
+  phase = s;
+  progress.value = s;
+  const ode = mode === 'ode';
+  node('progress-value').value = ode ? format(s * duration) + ' s' : Math.round(s * 100) + '%';
+  const matrix = mapping(s);
+  const [x, y] = apply(matrix, selectedVector()).map(format);
+  const basis = scenes[mode].eigen.length === 2 ? ',\quad v_2\mapsto ' + format(matrix[2] + matrix[3]) + 'v_2' : '';
+  const tex = 'v_1\mapsto ' + format(matrix[0]) + 'v_1' + basis + ',\quad x\mapsto (' + x + ',' + y + ')';
+  if (tex !== lastReadout) {
+    math('live', tex);
+    lastReadout = tex;
+  }
+  if (renderGraph) renderGraph(s);
+}
+function stop() {
+  cancelAnimationFrame(animation);
+  animation = 0;
+  started = null;
+  node('play').textContent = '재생';
+}
+function play() {
+  if (animation) { stop(); return; }
+  if (phase >= 1) render(0);
+  const initial = phase;
+  node('play').textContent = '일시정지';
+  function tick(time) {
+    if (started === null) started = time;
+    const s = Math.min(1, initial + (time - started) / 3400);
+    render(s);
+    if (s === 1) stop();
+    else animation = requestAnimationFrame(tick);
+  }
+  animation = requestAnimationFrame(tick);
+}
+function selectMode(value) {
+  stop();
+  mode = value;
+  const current = scenes[mode];
+  const ode = mode === 'ode';
+  const hasSecond = current.eigen.length === 2;
+  for (const button of document.querySelectorAll('[data-mode]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
+  }
+  node('scene-title').textContent = current.title;
+  node('explanation').textContent = current.explanation;
+  node('second-legend').hidden = !hasSecond;
+  node('path-legend').hidden = !ode;
+  node('timeline-label').textContent = ode ? '시간 t' : '변환 진행률';
+  input.options[0].label = hasSecond ? '두 방향이 섞인 입력' : '일반 입력';
+  input.options[2].disabled = !hasSecond;
+  input.value = 'mix';
+  node('prefix').textContent = ode ? '녹색 곡선은 선택한 초기값에서 출발한 해의 궤적이에요.' : '진행률 0%는 원래 격자, 100%는 A를 한 번 적용한 격자예요.';
+  const [a, b, c, d] = current.matrix;
+  math('scene-matrix', 'A=\begin{bmatrix}' + a + '&' + b + '\\' + c + '&' + d + '\end{bmatrix},\quad\lambda=' + current.eigen.join(',\,'));
+  math('law', ode ? "x'=Ax,\quad x(t)=e^{\lambda t}v\quad(x(0)=v)" : 'A_s=(1-s)I+sA,\quad A_s v=(1-s+s\lambda)v');
+  render(0);
+}
+progress.addEventListener('input', () => {stop(); render(progress.valueAsNumber);});
+input.addEventListener('change', () => render(phase));
+grid.addEventListener('change', () => render(phase));
+node('play').addEventListener('click', play);
+node('reset').addEventListener('click', () => {stop(); render(0);});
+for (const button of document.querySelectorAll('[data-mode]')) {
+  button.addEventListener('click', () => selectMode(button.dataset.mode));
+}
+selectMode('stretch');
+</script>
+</body>
+</html>
