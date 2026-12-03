@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>6.1 · 코시–슈바르츠 부등식</title>
+<style>
+:root { color-scheme:dark; --bg:#0e1117; --panel:#151c27; --border:#303e52; --muted:#aebdd0; --cyan:#58c4dd; --yellow:#f4d03f; --green:#83c167; --red:#fc6255; }
+* { box-sizing:border-box }
+body { margin:0; background:var(--bg); color:#edf3fa; font:15px/1.55 system-ui,sans-serif }
+main { max-width:970px; margin:auto; padding:clamp(15px,3vw,32px) }
+h1 { margin:0 0 4px; font-size:clamp(25px,4vw,38px); line-height:1.2 }
+p { margin:0 }
+header p,.hint { color:var(--muted) }
+header { margin-bottom:18px }
+.layout { display:grid; grid-template-columns:minmax(0,1fr) minmax(230px, 30%); gap:12px }
+figure,aside,.comparison { margin:0; border:1px solid var(--border); border-radius:13px; background:var(--panel); min-width:0 }
+figure { overflow:hidden }
+canvas { display:block; width:100%; height:clamp(270px,48vw,388px); background:#101722 }
+figcaption { padding:9px 12px; display:flex; flex-wrap:wrap; gap:5px 18px }
+.cyan { color:var(--cyan) } .yellow { color:var(--yellow) } .green { color:var(--green) }
+aside,.comparison { padding:13px 15px }
+.controls { display:grid; gap:10px }
+label { display:grid; grid-template-columns:1fr auto; gap:4px 7px }
+output { font-variant-numeric:tabular-nums; color:var(--yellow) }
+input { width:100%; grid-column:1/-1; accent-color:var(--cyan); margin:0 }
+.presets { display:flex; flex-wrap:wrap; gap:5px; margin-top:4px }
+button { cursor:pointer; border-radius:7px; border:1px solid #41536e; background:#202b3b; color:inherit; padding:6px 9px; font:inherit; font-size:13px }
+button:hover,button[aria-pressed="true"] { background:#30465d }
+.comparison { margin-top:12px }
+.formula { font:clamp(17px,3.2vw,24px)/1.4 Georgia,serif; margin-bottom:9px; overflow-wrap:anywhere }
+.bars { display:grid; grid-template-columns:max-content minmax(0,1fr) 3.5rem; gap:5px 10px; align-items:center; font-variant-numeric:tabular-nums }
+.track { height:9px; background:#263344; overflow:hidden; border-radius:9px }
+.fill { height:100%; background:var(--green); width:0; border-radius:9px; transition:width 110ms ease-out }
+.max { width:100%; background:var(--yellow) }
+#verdict { margin-top:9px; min-height:2.9em }
+@media(max-width:650px) { .layout { grid-template-columns:1fr } .controls { grid-template-columns:1fr 1fr } .controls label:first-child,.presets { grid-column:1/-1 } }
+@media(prefers-reduced-motion:reduce) { .fill { transition:none } }
+</style>
+</head>
+<body>
+<main>
+<header><h1>코시–슈바르츠 부등식</h1><p>각도를 움직여 노란 벡터의 길이와 가로 그림자의 길이를 비교해 보세요.</p></header>
+<div class="layout">
+<figure>
+<canvas id="plot" role="img" aria-label="가로축의 벡터 u와 회전하는 벡터 v, 그리고 u 방향에 생기는 v의 그림자"></canvas>
+<figcaption><span class="cyan">u · 기준 방향</span><span class="yellow">v · 회전하는 벡터</span><span class="green">v의 가로 그림자</span></figcaption>
+</figure>
+<aside class="controls" aria-label="벡터 조절">
+<label for="theta"><span>사잇각 θ</span><output id="thetaValue"></output><input id="theta" type="range" min="0" max="180" step="1" value="48"></label>
+<label for="u"><span>u의 길이</span><output id="uValue"></output><input id="u" type="range" min="0" max="4" step=".1" value="3"></label>
+<label for="v"><span>v의 길이</span><output id="vValue"></output><input id="v" type="range" min="0" max="4" step=".1" value="3.4"></label>
+<div class="presets"><button type="button" data-angle="0">같은 방향</button><button type="button" data-angle="90">직교</button><button type="button" data-angle="180">반대 방향</button><button type="button" id="zero">v = 0</button></div>
+</aside>
+</div>
+<section class="comparison" aria-label="코시–슈바르츠 부등식의 양변">
+<p class="formula" id="formula"></p>
+<div class="bars">
+<span>|u · v|</span><div class="track" aria-hidden="true"><div class="fill" id="leftBar"></div></div><span id="leftValue"></span>
+<span>‖u‖ ‖v‖</span><div class="track" aria-hidden="true"><div class="fill max" id="rightBar"></div></div><span id="rightValue"></span>
+</div>
+<p class="hint" id="verdict"></p>
+</section>
+</main>
+<script>
+'use strict';
+const byId = (id) => document.getElementById(id);
+const canvas = byId('plot');
+const ctx = canvas.getContext('2d');
+const theta = byId('theta');
+const uInput = byId('u');
+const vInput = byId('v');
+const angleButtons = [...document.querySelectorAll('[data-angle]')];
+const cyan = '#58c4dd', yellow = '#f4d03f', green = '#83c167';
+
+function segment(a, b, color, width = 1, dash = []) {
+  ctx.beginPath();
+  ctx.setLineDash(dash);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.moveTo(...a);
+  ctx.lineTo(...b);
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+function arrow(a, b, color, width = 3) {
+  if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 1) return;
+  const angle = Math.atan2(b[1] - a[1], b[0] - a[0]);
+  segment(a, b, color, width);
+  ctx.beginPath();
+  ctx.fillStyle = color;
+  ctx.moveTo(...b);
+  for (const side of [-1, 1]) {
+    ctx.lineTo(b[0] - 11 * Math.cos(angle + side * .49), b[1] - 11 * Math.sin(angle + side * .49));
+  }
+  ctx.fill();
+}
+
+function draw(u, v, cosine, sine, radians) {
+  const {width, height} = canvas.getBoundingClientRect();
+  const scaleRatio = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.round(width * scaleRatio);
+  canvas.height = Math.round(height * scaleRatio);
+  ctx.setTransform(scaleRatio, 0, 0, scaleRatio, 0, 0);
+  const spacing = Math.min((width - 58) / 8, (height - 92) / 4);
+  const origin = [width / 2, height - 53];
+  const at = (x, y) => [origin[0] + x * spacing, origin[1] - y * spacing];
+  for (let k = -4; k <= 4; k++) {
+    const x = at(k, 0)[0];
+    segment([x, 14], [x, height - 17], k === 0 ? '#52677e' : '#2c3c50');
+  }
+  for (let k = 0; k <= 4; k++) {
+    const y = at(0, k)[1];
+    segment([16, y], [width - 16, y], k === 0 ? '#52677e' : '#2c3c50');
+  }
+  const projection = v * cosine;
+  const tip = at(projection, v * sine);
+  if (u > 0) {
+    segment(tip, at(projection, 0), '#95a5b9', 1.6, [5, 5]);
+    const shadowStart = at(0, -.42);
+    arrow(shadowStart, at(projection, -.42), green);
+    if (Math.abs(projection) < 1e-8) {
+      ctx.fillStyle = green;
+      ctx.beginPath();
+      ctx.arc(...shadowStart, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  arrow(origin, at(u, 0), cyan, 5);
+  arrow(origin, tip, yellow, 2.5);
+  if (u > 0 && v > 0 && radians > 0) {
+    ctx.beginPath();
+    ctx.arc(...origin, Math.min(24, spacing * .55), -radians, 0);
+    ctx.strokeStyle = '#8da2ba';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+  }
+  ctx.font = '14px system-ui';
+  ctx.fillStyle = cyan;
+  ctx.fillText(u === 0 ? 'u = 0' : 'u', at(u, 0)[0] + 8, origin[1] + 5);
+  ctx.fillStyle = yellow;
+  ctx.fillText(v === 0 ? 'v = 0' : 'v', tip[0] + (cosine < 0 ? -16 : 6), tip[1] - 9);
+}
+
+function render() {
+  const degree = Number(theta.value);
+  const u = Number(uInput.value);
+  const v = Number(vInput.value);
+  const radians = degree * Math.PI / 180;
+  const cosine = degree === 90 ? 0 : Math.cos(radians);
+  const sine = degree % 180 === 0 ? 0 : Math.sin(radians);
+  const bound = u * v;
+  const product = bound * cosine;
+  const absolute = Math.abs(product);
+  const zero = bound === 0;
+  const format = (value) => value.toFixed(2);
+  byId('thetaValue').textContent = zero ? '정의되지 않음' : degree + '°';
+  byId('uValue').textContent = u.toFixed(1);
+  byId('vValue').textContent = v.toFixed(1);
+  byId('formula').textContent = zero ? '|u · v| = ‖u‖ ‖v‖ = 0' : 'u · v = ‖u‖ × (‖v‖ cos θ) = ' + format(product);
+  byId('leftValue').textContent = format(absolute);
+  byId('rightValue').textContent = format(bound);
+  byId('leftBar').style.width = (zero ? 0 : 100 * Math.abs(cosine)) + '%';
+  byId('rightBar').style.width = (zero ? 0 : 100) + '%';
+  byId('verdict').textContent = zero ? '영벡터가 있으면 내적과 길이의 곱이 모두 0입니다.' :
+    degree % 180 === 0 ? '등호. 그림자가 벡터 v의 길이를 전부 담습니다. 반대 방향에서는 내적의 부호가 음수입니다.' :
+    degree === 90 ? '직교. 가로 그림자의 길이가 0이므로 내적도 0입니다.' :
+    '가로 그림자의 길이는 ' + format(Math.abs(v * cosine)) + '이고, v의 길이 ' + format(v) + '보다 작습니다.';
+  for (const button of angleButtons) button.setAttribute('aria-pressed', String(!zero && Number(button.dataset.angle) === degree));
+  byId('zero').setAttribute('aria-pressed', String(v === 0));
+  draw(u, v, cosine, sine, radians);
+}
+
+for (const input of [theta, uInput, vInput]) input.addEventListener('input', render);
+for (const button of angleButtons) button.addEventListener('click', () => {
+  if (Number(uInput.value) === 0) uInput.value = 3;
+  if (Number(vInput.value) === 0) vInput.value = 3.4;
+  theta.value = button.dataset.angle;
+  render();
+});
+byId('zero').addEventListener('click', () => {
+  vInput.value = 0;
+  render();
+});
+new ResizeObserver(render).observe(canvas);
+render();
+</script>
+</body>
+</html>
