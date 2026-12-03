@@ -15,6 +15,8 @@ h2,p{margin:0}
 .bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 button,select{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--edge);border-radius:8px;padding:6px 9px}
 button{cursor:pointer}
+button:disabled{opacity:.48;cursor:default}
+#order-status{font-size:13px;color:var(--r)}#order-status[data-match=true]{color:var(--c)}
 a.dimension{display:inline-block;border:1px solid var(--edge);border-radius:8px;padding:6px 9px;color:var(--c);background:var(--surface);text-decoration:none}
 button[aria-pressed=true]{border-color:var(--c);color:var(--c);background:#16313b}
 :focus-visible{outline:2px solid var(--c);outline-offset:2px}
@@ -50,6 +52,7 @@ label{color:var(--muted)}
   <button type="button" data-view="steps" aria-pressed="true">대각화 과정</button>
   <button type="button" data-view="similarity" aria-pressed="false">닮음 12가지</button>
   <button type="button" data-view="powers" aria-pressed="false">거듭제곱</button>
+  <button type="button" data-view="order" aria-pressed="false">열 순서 비교</button>
   <a class="dimension" href="./diagonalization-r3.html">ℝ³에서 보기 →</a>
   <select id="cases" aria-label="고윳값 예시">
     <option value="regular">고윳값 3, 2</option><option value="singular">고윳값 3, 0</option>
@@ -69,6 +72,11 @@ label{color:var(--muted)}
 </div>
 <div class="bar filters" id="powers" hidden>
   <label for="power">적용 횟수 m</label><input id="power" type="range" min="0" max="5" value="2"><output id="m-value" for="power">2</output>
+</div>
+<div class="bar filters" id="column-order" hidden>
+  <button type="button" id="swap-columns" aria-pressed="false">P의 첫 두 열 교환</button>
+  <button type="button" id="match-diagonal" aria-pressed="false" disabled>D의 순서도 맞추기</button>
+  <output id="order-status" aria-live="polite"></output>
 </div>
 <div id="facts" aria-label="표시하는 행렬"></div>
 <div class="grid">
@@ -102,6 +110,7 @@ const cap=t=>Math.max(0,Math.min(1,t));
 const fmt=x=>String(Number(x.toFixed(3))).replace('-','−');
 const tuple=v=>'('+v.map(fmt).join(', ')+')';
 let view='steps', phase=0, chosen=0, frame=0;
+let swapped=false,orderMatched=false;
 for(const [index,text] of items.entries()){
   const node=document.createElement('option');
   node.value=String(index+1);
@@ -283,10 +292,57 @@ function drawPowers(vals) {
     plane(g);columns(M).forEach((v,i)=>vector(g,v,basisColors[i],(g===left?'a':'d')+(i+1)));
   }
 }
+
+function updateOrderControls(matched){
+  el('swap-columns').setAttribute('aria-pressed',String(swapped));
+  el('match-diagonal').setAttribute('aria-pressed',String(orderMatched));
+  el('match-diagonal').disabled=!swapped;
+  el('order-status').textContent=matched?'AP′ = P′D′':'AP′ ≠ P′D′';
+  el('order-status').dataset.match=String(matched);
+}
+function toggleColumns(){
+  swapped=!swapped;
+  if(!swapped)orderMatched=false;
+  draw();
+}
+function toggleDiagonal(){orderMatched=!orderMatched;draw();}
+
+function orderData(vals){
+  const positions=swapped?[1,0]:[0,1];
+  const basisColumns=positions.map(i=>eigenbasis[i]);
+  const rightVals=orderMatched?positions.map(i=>vals[i]):vals;
+  const A=model(vals);
+  return {
+    actual:positions.map(i=>vals[i]),rightVals,
+    P:[basisColumns[0][0],basisColumns[1][0],basisColumns[0][1],basisColumns[1][1]],
+    left:basisColumns.map(col=>apply(A,col)),
+    right:basisColumns.map((col,i)=>scale(col,rightVals[i])),
+    matched:positions.every((j,i)=>vals[j]===rightVals[i])
+  };
+}
+function drawOrder(vals){
+  const data=orderData(vals);
+  updateOrderControls(data.matched);
+  sceneTitles('표준좌표 · AP′의 열','표준좌표 · P′D′의 열');
+  el('facts').innerHTML=matrixMarkup('A',model(vals))+matrixMarkup('P′',data.P,'columns')+matrixMarkup('D′',diagonal(data.rightVals),'diag');
+  legend([['첫째 열',colors.cyan],['둘째 열',colors.yellow]]);
+  const formula='첫째 열 · A p′₁ = '+fmt(data.actual[0])+'p′₁,   (P′D′)₁ = '+fmt(data.rightVals[0])+'p′₁';
+  const description=!swapped?'P의 첫 두 열을 교환해 두 패널의 첫째 열이 어떻게 달라지는지 보세요.':
+    orderMatched?'D의 순서까지 맞춰 두 패널의 같은 번호 열이 다시 일치합니다.':
+    data.matched?'이 예시에서는 교환한 두 고윳값이 같아서 D의 배열이 그대로입니다.':
+    'P의 첫째 열이 바뀌어 왼쪽은 새 고유벡터의 배율을 적용합니다. 오른쪽은 기존 첫째 자리의 배율을 적용해요.';
+  readout(formula,description);
+  const [left,right]=graphs(sceneRange([...data.left.flat(),...data.right.flat()]));
+  if(!left||!right)return;
+  for(const [g,cols] of [[left,data.left],[right,data.right]]){
+    plane(g);cols.forEach((v,j)=>vector(g,v,basisColors[j],'열 '+(j+1)));
+  }
+}
 function draw(){
   const vals=presets[el('cases').value];
   if(view==='steps')drawSteps(vals);
   else if(view==='similarity')drawSimilarity(vals);
+  else if(view==='order')drawOrder(vals);
   else drawPowers(vals);
 }
 function stop(){cancelAnimationFrame(frame);frame=0;el('play').textContent='과정 재생';}
@@ -313,19 +369,22 @@ function setView(name){
   stop();view=name;
   for(const b of document.querySelectorAll('[data-view]'))b.setAttribute('aria-pressed',String(b.dataset.view===name));
   el('steps').hidden=name!=='steps';el('similarity').hidden=name!=='similarity';
+  el('column-order').hidden=name!=='order';
   el('powers').hidden=name!=='powers'&&!(name==='similarity'&&el('item').value==='12');
   highlight();draw();
 }
 for(const b of document.querySelectorAll('[data-view]'))b.addEventListener('click',()=>setView(b.dataset.view));
 for(const b of document.querySelectorAll('[data-phase]'))b.addEventListener('click',()=>animateTo(Number(b.dataset.phase)));
 el('play').addEventListener('click',play);
+el('swap-columns').addEventListener('click',toggleColumns);
+el('match-diagonal').addEventListener('click',toggleDiagonal);
 el('example').addEventListener('change',draw);
 el('cases').addEventListener('change',draw);
 el('item').addEventListener('change',()=>setView('similarity'));
 el('power').addEventListener('input',()=>{el('m-value').value=el('power').value;draw();});
 const observer=new ResizeObserver(draw);observer.observe(el('left'));observer.observe(el('right'));
 const requestedView=new URLSearchParams(window.location.search).get('view');
-setView(['steps','similarity','powers'].includes(requestedView)?requestedView:'steps');
+setView(['steps','similarity','powers','order'].includes(requestedView)?requestedView:'steps');
 </script>
 </body>
 </html>
