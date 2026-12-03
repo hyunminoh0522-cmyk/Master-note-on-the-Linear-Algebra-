@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lay §5.3 HL · 고유직선에서 고유평면으로</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<style>
+
+:root{color-scheme:dark;--bg:#0e1117;--surface:#171e28;--edge:#303c4b;--text:#edf4fb;--muted:#b4c1d0;--c:#58c4dd;--y:#f4d03f;--g:#83c167;--r:#fc6255}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.48 Inter,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif}
+main{max-width:1110px;margin:auto;padding:clamp(9px,2.3vw,24px)}
+h1{margin:0 0 10px;font-size:clamp(22px,3.8vw,35px);letter-spacing:-.05em}
+p{margin:0}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(218px,260px);gap:8px;align-items:start}
+.stage,.panel{border:1px solid var(--edge);border-radius:10px;background:var(--surface)}
+.stage{height:clamp(305px,50vw,530px);position:relative;overflow:hidden;background:var(--bg)}
+#canvas-box{position:absolute;inset:0;touch-action:none;cursor:grab}
+#canvas-box:active{cursor:grabbing}
+canvas{display:block}
+.legend{position:absolute;top:7px;left:7px;right:7px;display:flex;gap:3px 10px;flex-wrap:wrap;pointer-events:none;color:var(--muted);font-size:12px}
+.legend span{background:#0e1117d9;padding:1px 4px;border-radius:3px;white-space:nowrap}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;background:var(--key)}
+.overlay{position:absolute;bottom:7px;left:7px;max-width:calc(100% - 14px);padding:5px 8px;background:#141b25ec;border:1px solid var(--edge);border-radius:7px;pointer-events:none;font-size:clamp(10px,2.45vw,14px)}
+.overlay div+div{margin-top:3px}
+.axis{position:absolute;color:#99a7ba;pointer-events:none;font:12px Georgia,serif}
+.panel{display:grid;gap:8px;padding:10px}
+.bar{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+button{font:inherit;color:var(--text);background:#202938;border:1px solid var(--edge);border-radius:7px;padding:5px 8px;cursor:pointer}
+button[aria-pressed=true]{border-color:var(--c);color:var(--c);background:#16313b}
+button:focus-visible,input:focus-visible{outline:2px solid var(--c);outline-offset:2px}
+label{display:grid;gap:3px}
+.value{display:flex;justify-content:space-between;gap:7px}
+output{font-variant-numeric:tabular-nums;color:var(--c)}
+input[type=range]{width:100%;margin:0;accent-color:var(--c)}
+#matrix{font-size:14px}
+#status{color:var(--c);font-size:13px}
+.hint{color:var(--muted);font-size:12px}
+#fallback{position:absolute;top:25%;inset-inline:12px;text-align:center;color:var(--muted)}
+@media(max-width:580px){.layout{grid-template-columns:1fr}.stage{height:310px}.panel{grid-template-columns:1fr 1fr}.panel #matrix,.panel #status,.panel .hint{grid-column:1/-1}}
+</style>
+</head>
+<body>
+<main>
+<h1>심화 · 고유직선에서 고유평면으로</h1>
+<div class="layout">
+  <section class="stage" aria-label="고유공간과 입력 벡터의 삼차원 시각화">
+    <div id="canvas-box"></div>
+    <span class="axis" id="axis-0" aria-hidden="true">x</span><span class="axis" id="axis-1" aria-hidden="true">y</span><span class="axis" id="axis-2" aria-hidden="true">z</span>
+    <div class="legend">
+      <span><i style="--key:var(--c)"></i>고유공간 λ = 2</span>
+      <span><i style="--key:var(--y)"></i>고유직선 λ = −2</span>
+      <span><i style="--key:var(--r)"></i>입력 x</span>
+      <span><i style="--key:var(--g)"></i>현재 출력</span>
+      <span id="reference-legend"><i style="--key:#c5ceda"></i>기준 4x</span>
+    </div>
+    <div class="overlay"><div id="proof"></div><div id="difference"></div></div>
+    <p id="fallback" hidden>이 기기에서 3D 화면을 열 수 없어요. 수식과 오른쪽의 고유공간 차원은 표시돼요.</p>
+  </section>
+  <section class="panel" aria-label="매개변수와 적용 횟수">
+    <div id="matrix"></div>
+    <div class="bar">
+      <button id="regular" type="button" aria-pressed="true">t = 0</button>
+      <button id="special" type="button" aria-pressed="false">t = −¼</button>
+    </div>
+    <label><span class="value">매개변수 t <output id="t-value" for="parameter">0</output></span><input id="parameter" type="range" min="-0.75" max="0.75" step="0.01" value="0"></label>
+    <div class="bar">
+      <button id="once" type="button" aria-pressed="false">한 번 적용</button>
+      <button id="twice" type="button" aria-pressed="true">두 번 적용</button>
+      <button id="play" type="button">재생</button>
+    </div>
+    <label><span class="value">진행률 <output id="progress-value" for="progress">100%</output></span><input id="progress" type="range" min="0" max="1" step="0.001" value="1"></label>
+    <p id="status"></p>
+    <p class="hint">특성근은 항상 2, 2, −2예요. 드래그하면 공간을 돌려 볼 수 있어요.</p>
+  </section>
+</div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script>
+'use strict';
+const node=id=>document.getElementById(id);
+const parameter=node('parameter'),progress=node('progress');
+const input=[.17,.28,.43];
+const fmt=n=>String(Number(n.toFixed(3)));
+const transformation=(t,[x,y,z])=>[2*x+y+t*z,-2*y+z,2*z];
+const isPlane=t=>Math.abs(t+.25)<1e-8;
+let times=2,phase=1,frame=0,drawScene;
+let yaw=-1.3,pitch=.58;
+let updateStatus=true;
+function math(id,tex){
+  if(window.katex)window.katex.render(tex,node(id),{throwOnError:false});
+  else node(id).textContent=tex;
+}
+function destination(t){
+  const once=transformation(t,input);
+  return times===1?once:transformation(t,once);
+}
+function arrowState(t,s){
+  const final=destination(t);
+  if(times===1||s<=.5){
+    const fraction=times===1?s:s*2;
+    return input.map((n,i)=>n+(transformation(t,input)[i]-n)*fraction);
+  }
+  const once=transformation(t,input);
+  return once.map((n,i)=>n+(final[i]-n)*(s*2-1));
+}
+function graph(){
+  const THREE=window.THREE;
+  const host=node('canvas-box');
+  const renderer=new THREE.WebGLRenderer({antialias:true});
+  renderer.setPixelRatio(Math.min(2,window.devicePixelRatio||1));
+  host.append(renderer.domElement);
+  const scene=new THREE.Scene();
+  const camera=new THREE.OrthographicCamera(-4,4,4,-4,.1,60);
+  camera.up.set(0,0,1);
+  scene.background=new THREE.Color(0x0e1117);
+  const v=(x,y,z)=>new THREE.Vector3(x,y,z);
+  function line(points,color,opacity=1,order=1){
+    const geo=new THREE.BufferGeometry().setFromPoints(points);
+    const mat=new THREE.LineBasicMaterial({color,transparent:opacity<1,opacity,depthWrite:false});
+    const item=new THREE.Line(geo,mat);
+    item.renderOrder=order;
+    return item;
+  }
+  function arrow(value,color,opacity=1){
+    const o=new THREE.ArrowHelper(v(1,0,0),v(0,0,0),1,color);
+    for(const piece of [o.line,o.cone]){
+      piece.material.transparent=opacity<1;
+      piece.material.opacity=opacity;
+      piece.material.depthWrite=false;
+      piece.renderOrder=6;
+    }
+    setArrow(o,value);
+    return o;
+  }
+  function setArrow(o,value,origin=[0,0,0]){
+    const tail=v(...origin),dir=v(...value).sub(tail),length=dir.length();
+    o.position.copy(tail);o.visible=length>=.012;
+    if(length>=.012){
+      o.setDirection(dir.normalize());
+      o.setLength(length,Math.min(.19,length*.35),Math.min(.115,length*.24));
+    }
+  }
+  const ground=new THREE.GridHelper(10,20,0x536378,0x3b4655);
+  ground.rotateX(Math.PI/2);ground.material.transparent=true;ground.material.opacity=.38;ground.material.depthWrite=false;
+  scene.add(ground);
+  const axisEnds=[v(2.7,0,0),v(0,2.7,0),v(0,0,2.7)];
+  for(const point of axisEnds)scene.add(line([point.clone().negate(),point],0x8290a2,.64,1));
+  const posLine=line([v(-3.6,0,0),v(3.6,0,0)],0x58c4dd,.95,3);
+  const vMinus=v(1,-4,0).normalize();
+  const negLine=line([vMinus.clone().multiplyScalar(-3.6),vMinus.clone().multiplyScalar(3.6)],0xf4d03f,.86,3);
+  const ePlane=v(0,1,4).normalize(),e1=v(1,0,0),normal=e1.clone().cross(ePlane);
+  const plane=new THREE.Mesh(new THREE.PlaneGeometry(6.8,5.5),new THREE.MeshBasicMaterial({color:0x58c4dd,side:THREE.DoubleSide,transparent:true,opacity:.23,depthWrite:false}));
+  plane.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(e1,ePlane,normal));
+  plane.renderOrder=2;
+  const planeGrid=new THREE.Group();
+  for(let i=-5;i<=5;i++){
+    const pos=i*.5;
+    const a=ePlane.clone().multiplyScalar(pos),b=e1.clone().multiplyScalar(pos);
+    planeGrid.add(line([a.clone().addScaledVector(e1,-3.4),a.clone().addScaledVector(e1,3.4)],0x58c4dd,.28,3));
+    planeGrid.add(line([b.clone().addScaledVector(ePlane,-2.75),b.clone().addScaledVector(ePlane,2.75)],0x58c4dd,.28,3));
+  }
+  const initial=arrow(input,0xfc6255,.85),current=arrow(input,0x83c167),reference=arrow(input.map(n=>4*n),0xc5ceda,.64),residual=arrow([0,0,0],0xf4f7ff,.9);
+  scene.add(posLine,negLine,plane,planeGrid,initial,current,reference,residual);
+  function cameraPosition(){
+    const r=13;
+    camera.position.set(r*Math.cos(pitch)*Math.cos(yaw),r*Math.cos(pitch)*Math.sin(yaw),r*Math.sin(pitch));
+    camera.lookAt(0,0,0);
+  }
+  function axisLabels(width,height){
+    for(const [i,point] of axisEnds.entries()){
+      const position=point.clone().project(camera);
+      const label=node('axis-'+i);
+      label.style.left=((position.x+1)*width/2)+'px';
+      label.style.top=((1-position.y)*height/2)+'px';
+    }
+  }
+  function render(t,s){
+    const {width,height}=host.getBoundingClientRect();
+    if(!width||!height)return;
+    const aspect=width/height,half=Math.max(3.03,2.7/aspect);
+    camera.left=-half*aspect;camera.right=half*aspect;camera.top=half;camera.bottom=-half;
+    camera.updateProjectionMatrix();cameraPosition();camera.updateMatrixWorld();
+    plane.visible=isPlane(t);planeGrid.visible=plane.visible;
+    setArrow(current,arrowState(t,s));
+    reference.visible=times===2;
+    if(times===2&&s>.995)setArrow(residual,destination(t),input.map(n=>4*n));
+    else residual.visible=false;
+    axisLabels(width,height);
+    renderer.render(scene,camera);
+  }
+  let pointer=null;
+  host.addEventListener('pointerdown',e=>{pointer=[e.clientX,e.clientY];host.setPointerCapture(e.pointerId);});
+  host.addEventListener('pointermove',e=>{
+    if(!pointer)return;
+    yaw-=(e.clientX-pointer[0])*.009;
+    pitch=Math.max(-1.37,Math.min(1.37,pitch+(e.clientY-pointer[1])*.008));
+    pointer=[e.clientX,e.clientY];
+    render(parameter.valueAsNumber,phase);
+  });
+  for(const event of ['pointerup','pointercancel','lostpointercapture'])host.addEventListener(event,()=>{pointer=null;});
+  new ResizeObserver(()=>{
+    const {width,height}=host.getBoundingClientRect();
+    if(!width||!height)return;
+    renderer.setSize(width,height);
+    render(parameter.valueAsNumber,phase);
+  }).observe(host);
+  return render;
+}
+try{drawScene=graph();}
+catch(error){node('fallback').hidden=false;console.warn(error);}
+function render(){
+  const t=parameter.valueAsNumber;
+  progress.value=String(phase);
+  node('progress-value').value=Math.round(phase*100)+'%';
+  if(updateStatus){
+    updateStatus=false;
+    node('t-value').value=fmt(t);
+    node('regular').setAttribute('aria-pressed',String(t===0));
+    node('special').setAttribute('aria-pressed',String(isPlane(t)));
+    node('once').setAttribute('aria-pressed',String(times===1));
+    node('twice').setAttribute('aria-pressed',String(times===2));
+    node('reference-legend').hidden=times===1;
+    node('status').textContent=isPlane(t)?'dim E₂ = 2 · 고유평면 · 대각화 가능':'dim E₂ = 1 · 고유직선 · 대각화 불가';
+    math('matrix','A_t=\\begin{bmatrix}2&1&'+fmt(t)+'\\\\0&-2&1\\\\0&0&2\\end{bmatrix}');
+    math('proof',isPlane(t)?'E_2=\\operatorname{Span}\\{(1,0,0),(0,1,4)\\}':'E_2=\\operatorname{Span}\\{(1,0,0)\\}');
+    math('difference',times===2?
+      'A_t^2x-4x=(1+4t)x_3e_1='+fmt((1+4*t)*input[2])+'e_1':
+      'A_t x=('+destination(t).map(fmt).join(',')+')');
+  }
+  if(drawScene)drawScene(t,phase);
+}
+function stop(){cancelAnimationFrame(frame);frame=0;node('play').textContent='재생';}
+function change(){stop();phase=1;updateStatus=true;render();}
+function play(){
+  if(frame){stop();return;}
+  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){phase=1;render();return;}
+  let start;node('play').textContent='일시정지';
+  function tick(now){
+    start??=now;
+    const p=Math.min(1,(now-start)/2200);
+    phase=p*p*(3-2*p);render();
+    if(p<1)frame=requestAnimationFrame(tick);else stop();
+  }
+  frame=requestAnimationFrame(tick);
+}
+parameter.addEventListener('input',change);
+progress.addEventListener('input',()=>{stop();phase=progress.valueAsNumber;render();});
+node('regular').addEventListener('click',()=>{parameter.value='0';change();});
+node('special').addEventListener('click',()=>{parameter.value='-0.25';change();});
+node('once').addEventListener('click',()=>{times=1;change();});
+node('twice').addEventListener('click',()=>{times=2;change();});
+node('play').addEventListener('click',play);
+render();
+</script>
+</body>
+</html>
