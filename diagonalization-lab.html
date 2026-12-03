@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lay §5.3 · 대각화 실험</title>
+<style>
+:root{color-scheme:dark;--bg:#0e1117;--surface:#171e28;--edge:#303c4b;--text:#edf4fb;--muted:#b4c1d0;--c:#58c4dd;--y:#f4d03f;--g:#83c167;--r:#fc6255}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.48 Inter,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif}
+main{max-width:1190px;margin:auto;padding:clamp(10px,2.5vw,26px)}
+h1{margin:0 0 10px;font-size:clamp(23px,4vw,36px);letter-spacing:-.05em}
+h2,p{margin:0}
+.bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+button,select{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--edge);border-radius:8px;padding:6px 9px}
+button{cursor:pointer}
+button[aria-pressed=true]{border-color:var(--c);color:var(--c);background:#16313b}
+:focus-visible{outline:2px solid var(--c);outline-offset:2px}
+#cases{margin-inline-start:auto}
+.filters{margin:9px 0}
+.filters label{display:flex;align-items:center;gap:6px}
+.stage-buttons button{font-size:12px}
+input[type=range]{accent-color:var(--c);width:min(42vw,265px)}
+input[type=checkbox]{accent-color:var(--g)}
+#facts{display:flex;align-items:center;gap:7px 16px;flex-wrap:wrap;margin:9px 0;padding:7px 10px;border:1px solid var(--edge);border-radius:8px;background:var(--surface)}
+.mat-wrap{display:inline-flex;gap:5px;align-items:center;white-space:nowrap;font:17px/1.02 "STIX Two Text",Georgia,serif}
+.mat{display:inline-grid;grid-template-columns:repeat(2,minmax(12px,auto));gap:3px 8px;padding:2px 6px;text-align:right;border-inline:1px solid currentColor;border-radius:3px}
+.mat.diag span:nth-child(1),.mat.diag span:nth-child(4){color:var(--y)}
+.mat.columns span:nth-child(odd){color:var(--c)}
+.mat.columns span:nth-child(even){color:var(--y)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.plot{min-width:0;background:var(--surface);border:1px solid var(--edge);border-radius:10px;padding:7px}
+.plot h2{font-size:14px;padding:1px 4px 4px}
+canvas{width:100%;height:clamp(151px,27vw,300px);display:block;background:var(--bg);border-radius:6px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 12px;color:var(--muted);font-size:12px;margin-top:8px}
+.legend i{display:inline-block;width:12px;border-top:2px solid var(--key);margin-right:5px;vertical-align:middle}
+#readout{font-family:"STIX Two Text",Georgia,serif;font-size:19px;color:var(--text);margin-top:8px;overflow-wrap:anywhere}
+#description{font-size:13px;color:var(--muted);margin-top:3px}
+#item{width:min(100%,295px)}
+label{color:var(--muted)}
+@media(max-width:500px){canvas{height:146px}.plot h2{font-size:12px}#cases{margin-inline-start:0}.mat-wrap{font-size:14px}.grid{gap:5px}.legend{gap:4px 8px}#facts{gap:6px 11px}#readout{font-size:16px}}
+</style>
+</head>
+<body>
+<main>
+<h1>대각화 · 열벡터와 좌표</h1>
+<nav class="bar" aria-label="시각화">
+  <button type="button" data-view="steps" aria-pressed="true">대각화 과정</button>
+  <button type="button" data-view="similarity" aria-pressed="false">닮음 12가지</button>
+  <button type="button" data-view="powers" aria-pressed="false">거듭제곱</button>
+  <select id="cases" aria-label="고윳값 예시">
+    <option value="regular">고윳값 3, 2</option><option value="singular">고윳값 3, 0</option>
+    <option value="repeat">고윳값 2, 2</option><option value="sign">고윳값 2, −2</option>
+  </select>
+</nav>
+<div class="bar filters stage-buttons" id="steps">
+  <button type="button" id="play">과정 재생</button>
+  <button type="button" data-phase="0" aria-pressed="true">표준기저</button>
+  <button type="button" data-phase="1" aria-pressed="false">P의 열</button>
+  <button type="button" data-phase="2" aria-pressed="false">AP의 열</button>
+  <button type="button" data-phase="3" aria-pressed="false">고유기저에서 D</button>
+  <label><input id="example" type="checkbox"> 입력 x도 표시</label>
+</div>
+<div class="bar filters" id="similarity" hidden>
+  <label for="item">성질</label><select id="item"></select>
+</div>
+<div class="bar filters" id="powers" hidden>
+  <label for="power">적용 횟수 m</label><input id="power" type="range" min="0" max="5" value="2"><output id="m-value" for="power">2</output>
+</div>
+<div id="facts" aria-label="표시하는 행렬"></div>
+<div class="grid">
+  <section class="plot"><h2 id="left-title">표준좌표 · A</h2><canvas id="left" role="img" aria-label="표준좌표의 입력 벡터와 변환 결과"></canvas></section>
+  <section class="plot"><h2 id="right-title">고유기저 좌표 · D</h2><canvas id="right" role="img" aria-label="고유벡터 기저에서 좌표별 배율을 적용한 결과"></canvas></section>
+</div>
+<div class="legend" id="legend"></div>
+<div id="readout"></div>
+<p id="description"></p>
+</main>
+<script>
+'use strict';
+const el = id => document.getElementById(id);
+const colors={cyan:'#58c4dd',yellow:'#f4d03f',green:'#83c167',red:'#fc6255',axis:'#68758a',grid:'#334050',dim:'#91a0b7'};
+const basisColors=[colors.cyan,colors.yellow];
+const axes=[[1,0],[0,1]];
+const eigenbasis=[[1,0],[-1,1]];
+const transposedBasis=[[1,1],[0,1]];
+const presets={regular:[3,2],singular:[3,0],repeat:[2,2],sign:[2,-2]};
+const items=['랭크','영공간의 차원','행렬식','대각합','특성방정식','고윳값','고유벡터의 좌표','두 중복도','전치행렬의 닮음','전치행렬의 대각화','역행렬의 대각화','거듭제곱의 대각화'];
+const P=[1,-1,0,1], Q=[1,0,1,1];
+const model=([a,b])=>[a,a-b,0,b];
+const diagonal=([a,b])=>[a,0,0,b];
+const transpose=([a,b,c,d])=>[a,c,b,d];
+const columns=([a,b,c,d])=>[[a,c],[b,d]];
+const apply=([a,b,c,d],[x,y])=>[a*x+b*y,c*x+d*y];
+const toEigen=([x,y])=>[x+y,y];
+const scale=([x,y],s)=>[s*x,s*y];
+const mix=(a,b,t)=>a.map((x,i)=>x+(b[i]-x)*t);
+const cap=t=>Math.max(0,Math.min(1,t));
+const fmt=x=>String(Number(x.toFixed(3))).replace('-','−');
+const tuple=v=>'('+v.map(fmt).join(', ')+')';
+let view='steps', phase=0, chosen=0, frame=0;
+for(const [index,text] of items.entries()){
+  const node=document.createElement('option');
+  node.value=String(index+1);
+  node.textContent=(index+1)+'. '+text;
+  el('item').append(node);
+}
+function box(canvas, world) {
+  const {width,height}=canvas.getBoundingClientRect();
+  if(!width||!height)return null;
+  const dpr=Math.min(window.devicePixelRatio||1,2);
+  const w=Math.round(width*dpr), h=Math.round(height*dpr);
+  if(canvas.width!==w)canvas.width=w;
+  if(canvas.height!==h)canvas.height=h;
+  const ctx=canvas.getContext('2d');
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,width,height);
+  const unit=Math.min(width,height)/(2*world);
+  return {ctx,width,height,unit,xy:([x,y])=>[width/2+x*unit,height/2-y*unit]};
+}
+function path(ctx, pts, color, width=1, dash=[]) {
+  ctx.save();ctx.beginPath();
+  pts.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));
+  ctx.strokeStyle=color;ctx.lineWidth=width;ctx.setLineDash(dash);ctx.stroke();ctx.restore();
+}
+function dot(ctx,[x,y],color,r=4) {
+  ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();
+}
+function label(ctx, value, [x,y], color) {
+  ctx.font='12px system-ui,sans-serif';ctx.fillStyle=color;ctx.fillText(value,x,y);
+}
+function plane(graph, basis=axes) {
+  const {ctx,xy,width,height,unit}=graph;
+  const limit=Math.ceil(Math.max(width,height)/unit);
+  const stride=Math.max(1,Math.ceil(limit/21));
+  const [a,b]=basis;
+  for(let j=-limit;j<=limit;j+=stride){
+    path(ctx,[-limit,limit].map(k=>xy([j*a[0]+k*b[0],j*a[1]+k*b[1]])),colors.grid);
+    path(ctx,[-limit,limit].map(k=>xy([k*a[0]+j*b[0],k*a[1]+j*b[1]])),colors.grid);
+  }
+  for(const v of basis)path(ctx,[-limit,limit].map(k=>xy(scale(v,k))),colors.axis);
+}
+function vector(graph, tip, color, name='', dashed=false) {
+  const {ctx,xy,width,height}=graph;
+  const a=xy([0,0]),b=xy(tip);
+  const dx=b[0]-a[0],dy=b[1]-a[1],length=Math.hypot(dx,dy);
+  if(length<2){dot(ctx,a,color,3);return;}
+  path(ctx,[a,b],color,dashed?1.4:2.5,dashed?[4,4]:[]);
+  const angle=Math.atan2(dy,dx), size=8;
+  ctx.beginPath();ctx.moveTo(...b);
+  ctx.lineTo(b[0]-size*Math.cos(angle-.52),b[1]-size*Math.sin(angle-.52));
+  ctx.lineTo(b[0]-size*Math.cos(angle+.52),b[1]-size*Math.sin(angle+.52));
+  ctx.closePath();ctx.fillStyle=color;ctx.fill();
+  if(name)label(ctx,name,[Math.max(2,Math.min(width-38,b[0]+(dx>=0?6:-25))),Math.max(12,Math.min(height-7,b[1]-(dy>0?-14:6)))],color);
+}
+function band(g,dir,color) {
+  path(g.ctx,[-20,20].map(k=>g.xy(scale(dir,k))),color,2,[5,5]);
+}
+function area(g,M,color) {
+  const points=[[0,0],[1,0],[1,1],[0,1]].map(x=>g.xy(apply(M,x)));
+  const {ctx}=g;ctx.beginPath();points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();
+  ctx.globalAlpha=.18;ctx.fillStyle=color;ctx.fill();ctx.globalAlpha=1;ctx.strokeStyle=color;ctx.lineWidth=1.3;ctx.stroke();
+}
+function matrixMarkup(name,vals,kind='') {
+  return '<span class="mat-wrap">'+name+' = <span class="mat '+kind+'">'+vals.map(n=>'<span>'+fmt(n)+'</span>').join('')+'</span></span>';
+}
+function legend(entries) {
+  el('legend').innerHTML=entries.map(([text,color])=>'<span><i style="--key:'+color+'"></i>'+text+'</span>').join('');
+}
+function sceneTitles(left,right){el('left-title').textContent=left;el('right-title').textContent=right;}
+function readout(formula,description){el('readout').textContent=formula;el('description').textContent=description;}
+function sceneRange(vals){return Math.max(2.45,...vals.map(v=>Math.abs(v)*1.27));}
+function graphs(range){return [box(el('left'),range),box(el('right'),range)];}
+function drawSteps(vals) {
+  const A=model(vals),D=diagonal(vals);
+  sceneTitles('표준좌표 · A, P, AP','고유기저 좌표 · D');
+  el('facts').innerHTML=matrixMarkup('A',A)+matrixMarkup('P',P,'columns')+matrixMarkup('D',D,'diag')+(chosen>=2?matrixMarkup('AP = PD',[vals[0],-vals[1],0,vals[1]],'columns'):'');
+  legend([['A의 열 a₁, a₂',colors.red],['첫째 고유방향',colors.cyan],['둘째 고유방향',colors.yellow],...(el('example').checked?[['같은 입력 x의 좌표',colors.green]]:[])]);
+  const names=['표준기저 eᵢ','P = [v₁ v₂]','AP = [λ₁v₁ λ₂v₂]','P⁻¹AP = D'];
+  const notes=['빨간 점선은 A를 표준기저에 적용한 결과입니다. 이 화살표들이 행렬 A의 열입니다.','청록·노랑은 고유벡터입니다. 이 두 방향을 새 좌표축으로 골라 P의 열에 넣습니다.','A를 고유벡터에 적용하면 각 화살표가 같은 직선 위에서 고윳값만큼 바뀝니다. AP의 열과 PD의 열이 일치합니다.','표준좌표의 결과를 새 좌표로 읽으면 각 열이 해당 좌표축에만 놓입니다. 좌표를 바꾸어도 두 패널이 표현하는 변환은 같습니다.'];
+  const output=cap(phase-1), shift=cap(phase);
+  const y= [1+(vals[0]-1)*output,1+(vals[1]-1)*output];
+  readout(names[chosen]+(el('example').checked?'   ·   x '+tuple(apply(P,y))+' ↔ '+tuple(y):''),notes[chosen]);
+  const [left,right]=graphs(sceneRange([...A,...vals, ...(el('example').checked?apply(P,y):[])]));
+  if(!left||!right)return;
+  plane(left,eigenbasis.map((v,i)=>mix(axes[i],v,shift)));plane(right);
+  columns(A).forEach((v,i)=>vector(left,v,colors.red,'a'+(i+1),true));
+  eigenbasis.forEach((v,i)=>{
+    const scaled=scale(v,y[i]);
+    vector(left,mix(axes[i],scaled,shift),basisColors[i],phase<.45?'e'+(i+1):phase<1.6?'v'+(i+1):'Av'+(i+1));
+    vector(right,scale(axes[i],y[i]),basisColors[i],phase<1.6?'e′'+(i+1):'d'+(i+1));
+  });
+  if(el('example').checked){vector(left,apply(P,y),colors.green,'x');vector(right,y,colors.green,'[x]');}
+}
+function polynomial(g,[a,b],rootOnly,color) {
+  const {ctx,width,height}=g,l=31,r=width-12,t=10,bottom=height-23;
+  const x=s=>l+(s+3.4)/7.2*(r-l);
+  const y=value=>bottom-((rootOnly?value:value+7)/(rootOnly?1:21))*(bottom-t);
+  const y0=rootOnly?(t+bottom)/2:y(0);
+  path(ctx,[[l,y0],[r,y0]],colors.axis);
+  for(const s of [-3,-2,-1,0,1,2,3]){
+    path(ctx,[[x(s),t],[x(s),bottom]],colors.grid);label(ctx,fmt(s),[x(s)-4,bottom+15],colors.dim);
+  }
+  if(!rootOnly){
+    ctx.save();ctx.beginPath();ctx.rect(l,t,r-l,bottom-t);ctx.clip();
+    const curve=Array.from({length:181},(_,i)=>{const s=-3.4+7.2*i/180;return [x(s),y((s-a)*(s-b))];});
+    path(ctx,curve,color,2.3);ctx.restore();
+  }
+  for(const root of new Set([a,b]))dot(ctx,[x(root),y0],colors.yellow,a===b?5:4);
+}
+function drawSimilarity(vals) {
+  const i=Number(el('item').value||1),[a,b]=vals;
+  const det=a*b, rank=vals.filter(v=>v!==0).length;
+  const repeated=a===b;
+  const eigs=repeated?'λ = '+fmt(a)+' · 대수적 2, 기하적 2':vals.map(v=>'λ = '+fmt(v)+' · 대수적 1, 기하적 1').join('  /  ');
+  const exponent=Number(el('power').value);
+  const inverse=i===11&&rank===2;
+  const actual=i===12?vals.map(v=>v**exponent):inverse?vals.map(v=>1/v):vals;
+  const leftMatrix=i===9||i===10?transpose(model(vals)):model(actual);
+  const rightMatrix=diagonal(actual);
+  const names=i===9||i===10?['Aᵀ','Bᵀ = D']:i===11&&inverse?['A⁻¹','D⁻¹']:i===12?['Aᵐ','Dᵐ']:['A','B = D'];
+  const values={
+    1:'rank(A) = rank(B) = '+rank,
+    2:'nullity(A) = nullity(B) = '+(2-rank),
+    3:'det(A) = det(B) = '+fmt(det),
+    4:'tr(A) = tr(B) = '+fmt(a)+' + ('+fmt(b)+') = '+fmt(a+b),
+    5:'pₐ(s) = pᵦ(s) = (s − ('+fmt(a)+'))(s − ('+fmt(b)+'))',
+    6:'고윳값 목록 · A와 B 모두 '+tuple(vals),
+    7:'예 · v₂ = (−1, 1) ↔ P⁻¹v₂ = (0, 1)',
+    8:eigs,
+    9:'Bᵀ = Q⁻¹ Aᵀ Q,    Q = (P⁻¹)ᵀ',
+    10:'Aᵀ = Q D Q⁻¹',
+    11:inverse?'A⁻¹ = P D⁻¹ P⁻¹':'고윳값 0 · 역행렬 없음',
+    12:'Aᵐ = P Dᵐ P⁻¹,    m = '+exponent
+  };
+  const descriptions=[
+    '두 패널에서 변환된 열들이 몇 차원을 생성하는지 비교합니다.',
+    '초록 점선은 원점으로 가는 입력들의 집합입니다. 두 좌표계에서 방향의 좌표는 달라도 차원이 같습니다.',
+    '변환된 단위 정사각형의 넓이는 행렬식의 절댓값입니다. 행렬식의 부호는 두 열의 배치 순서까지 기록합니다.',
+    '오른쪽 위의 성분은 달라도 노란색으로 표시한 대각성분의 합은 같습니다.',
+    '이동된 행렬의 행렬식을 취할 때 det(P⁻¹)과 det(P)가 상쇄되어 두 곡선이 같습니다.',
+    '두 특성다항식에서 0이 되는 위치를 확인합니다. 중근도 같은 위치에 표시합니다.',
+    '같은 고유방향을 표준좌표의 vᵢ와 고유기저 좌표의 e′ᵢ로 읽습니다.',
+    '대수적 중복도는 같은 근의 반복 횟수입니다. 기하적 중복도는 대응하는 고유공간의 차원입니다.',
+    '전치하면 P 대신 (P⁻¹)ᵀ가 좌표변환 행렬이 됩니다.',
+    '전치된 행렬의 고유방향은 Q의 열입니다. 대응하는 배율은 D에 그대로 나타납니다.',
+    inverse?'원래 고유기저에서 배율만 역수로 바꿉니다.':'이 예시에서는 한 고유방향 전체가 원점으로 가므로 역변환을 정의할 수 없습니다.',
+    '원래 고유기저 P를 쓸 수 있으므로, 반복 횟수 m은 D의 각 대각성분에 적용합니다.'
+  ];
+  sceneTitles(names[0],names[1]);
+  el('facts').innerHTML=matrixMarkup(names[0],leftMatrix,i===4?'diag':'')+matrixMarkup(names[1],rightMatrix,'diag')+matrixMarkup(i===9||i===10?'Q':'P',i===9||i===10?Q:P,'columns');
+  legend(i===5||i===6||i===8?[['특성다항식',colors.cyan],['근',colors.yellow]]:i===2?[['영공간',colors.green]]:i===3?[['변환된 단위 정사각형',colors.green]]:i===7||i===9||i===10?[['첫째 고유방향',colors.cyan],['둘째 고유방향',colors.yellow]]:[['첫째 열',colors.cyan],['둘째 열',colors.yellow]]);
+  readout(values[i],descriptions[i-1]);
+  const [left,right]=graphs(sceneRange([...leftMatrix,...rightMatrix,...(i===3?[a+(a-b)]:[])]));
+  if(!left||!right)return;
+  if(i===5||i===6||i===8){polynomial(left,vals,i===6,colors.cyan);polynomial(right,vals,i===6,colors.cyan);return;}
+  for(const [g,M,pair] of [[left,leftMatrix,i===9||i===10?transposedBasis:eigenbasis],[right,rightMatrix,axes]]){
+    plane(g);
+    if(i===2){
+      if(rank===2)dot(g.ctx,g.xy([0,0]),colors.green);
+      else vals.forEach((v,j)=>{if(v===0)band(g,pair[j],colors.green);});
+      continue;
+    }
+    if(i===3)area(g,M,colors.green);
+    if(i===7||i===9||i===10){pair.forEach((v,j)=>vector(g,v,basisColors[j],(g===left?'v':'e′')+(j+1)));continue;}
+    columns(M).forEach((v,j)=>vector(g,v,basisColors[j],(g===left?'a':'b')+(j+1)));
+  }
+}
+function drawPowers(vals) {
+  const m=Number(el('power').value);
+  const power=vals.map(v=>v**m);
+  const A=model(power),D=diagonal(power);
+  sceneTitles('표준좌표 · Aᵐ의 열','고유기저 좌표 · Dᵐ의 열');
+  el('facts').innerHTML=matrixMarkup('Aᵐ',A)+matrixMarkup('P',P,'columns')+matrixMarkup('Dᵐ',D,'diag');
+  legend([['첫째 열',colors.cyan],['둘째 열',colors.yellow]]);
+  readout('Aᵐ = P Dᵐ P⁻¹   ·   Dᵐ = diag'+tuple(power),m===0?'0회 적용하면 양쪽 모두 단위행렬입니다.':'두 패널의 축 범위는 같습니다. 오른쪽에서 대각성분만 거듭제곱하고 좌표를 되돌리면 왼쪽 열들을 얻습니다.');
+  const [left,right]=graphs(sceneRange([...A,...D]));
+  if(!left||!right)return;
+  for(const [g,M] of [[left,A],[right,D]]){
+    plane(g);columns(M).forEach((v,i)=>vector(g,v,basisColors[i],(g===left?'a':'d')+(i+1)));
+  }
+}
+function draw(){
+  const vals=presets[el('cases').value];
+  if(view==='steps')drawSteps(vals);
+  else if(view==='similarity')drawSimilarity(vals);
+  else drawPowers(vals);
+}
+function stop(){cancelAnimationFrame(frame);frame=0;el('play').textContent='과정 재생';}
+function highlight(){for(const b of document.querySelectorAll('[data-phase]'))b.setAttribute('aria-pressed',String(Number(b.dataset.phase)===chosen));}
+function animateTo(goal){
+  stop();const from=phase;let start;
+  chosen=goal;highlight();
+  function tick(ts){start??=ts;const u=cap((ts-start)/530);phase=from+(goal-from)*(u*u*(3-2*u));draw();if(u<1)frame=requestAnimationFrame(tick);else stop();}
+  frame=requestAnimationFrame(tick);
+}
+function play(){
+  if(frame){stop();return;}
+  phase=0;chosen=0;highlight();draw();
+  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){phase=3;chosen=3;highlight();draw();return;}
+  let start;el('play').textContent='일시정지';
+  function tick(ts){
+    start??=ts;const p=Math.min(3,(ts-start)/1400);
+    chosen=Math.round(p);const u=p-Math.floor(p);phase=Math.floor(p)+u*u*(3-2*u);
+    highlight();draw();if(p<3)frame=requestAnimationFrame(tick);else stop();
+  }
+  frame=requestAnimationFrame(tick);
+}
+function setView(name){
+  stop();view=name;
+  for(const b of document.querySelectorAll('[data-view]'))b.setAttribute('aria-pressed',String(b.dataset.view===name));
+  el('steps').hidden=name!=='steps';el('similarity').hidden=name!=='similarity';
+  el('powers').hidden=name!=='powers'&&!(name==='similarity'&&el('item').value==='12');
+  highlight();draw();
+}
+for(const b of document.querySelectorAll('[data-view]'))b.addEventListener('click',()=>setView(b.dataset.view));
+for(const b of document.querySelectorAll('[data-phase]'))b.addEventListener('click',()=>animateTo(Number(b.dataset.phase)));
+el('play').addEventListener('click',play);
+el('example').addEventListener('change',draw);
+el('cases').addEventListener('change',draw);
+el('item').addEventListener('change',()=>setView('similarity'));
+el('power').addEventListener('input',()=>{el('m-value').value=el('power').value;draw();});
+const observer=new ResizeObserver(draw);observer.observe(el('left'));observer.observe(el('right'));
+const requestedView=new URLSearchParams(window.location.search).get('view');
+setView(['steps','similarity','powers'].includes(requestedView)?requestedView:'steps');
+</script>
+</body>
+</html>
