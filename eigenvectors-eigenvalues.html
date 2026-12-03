@@ -312,7 +312,8 @@ node('reset').addEventListener('click', () => {stop(); render(0);});
 for (const button of document.querySelectorAll('[data-mode]')) {
   button.addEventListener('click', () => selectMode(button.dataset.mode));
 }
-selectMode('stretch');
+const requestedMode = new URLSearchParams(window.location.search).get('view');
+selectMode(Object.hasOwn(scenes, requestedMode) ? requestedMode : 'stretch');
 </script>
 </body>
 </html>
