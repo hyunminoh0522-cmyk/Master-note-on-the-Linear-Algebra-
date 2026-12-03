@@ -122,7 +122,7 @@ function createPane(id,isStandard){
     return new T.Line(new T.BufferGeometry().setFromPoints(points.map(vector)),new T.LineBasicMaterial({color,opacity,transparent:opacity<1,depthWrite:false}));
   }
   const ground=new T.GridHelper(10,20,0x42536a,0x354154);
-  ground.rotateX(Math.PI/2);ground.material.opacity=.38;ground.material.transparent=true;ground.material.depthWrite=false;grid.add(ground);
+  ground.rotateX(Math.PI/2);ground.material.opacity=.57;ground.material.transparent=true;ground.material.depthWrite=false;grid.add(ground);
   const axes=basis.map(v=>meshLine([scale(v,-4),scale(v,4)],0x64758d,.65));
   scene.add(grid,...axes);
   function arrow(color){
