@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lay §5.3 · ℝ³에서 대각화</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<style>
+
+:root{color-scheme:dark;--bg:#0e1117;--surface:#171e28;--edge:#303c4b;--text:#edf4fb;--muted:#b4c1d0;--c:#58c4dd;--y:#f4d03f;--g:#83c167;--r:#fc6255}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 Inter,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif}
+main{max-width:1190px;margin:auto;padding:clamp(10px,2.3vw,24px)}
+h1{margin:0 0 9px;font-size:clamp(22px,3.6vw,34px);letter-spacing:-.04em}
+p{margin:0}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:5px 7px}
+button,a.switch{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--edge);border-radius:7px;padding:5px 8px;cursor:pointer;text-decoration:none}
+button[aria-pressed=true]{border-color:var(--c);color:var(--c);background:#16313b}
+a.switch{margin-left:auto;color:var(--c)}
+:focus-visible{outline:2px solid var(--c);outline-offset:2px}
+#matrices{display:flex;gap:6px 14px;flex-wrap:wrap;align-items:center;margin:8px 0;padding:6px 9px;border:1px solid var(--edge);border-radius:8px;background:var(--surface)}
+.mat-wrap{display:inline-flex;align-items:center;gap:4px;font:16px/1 "STIX Two Text",Georgia,serif;white-space:nowrap}
+.mat{display:inline-grid;grid-template-columns:repeat(3,minmax(11px,auto));gap:2px 6px;padding:2px 5px;text-align:right;border-inline:1px solid currentColor;border-radius:3px}
+.mat span:nth-child(3n+1){color:var(--c)}.mat span:nth-child(3n+2){color:var(--y)}.mat span:nth-child(3n){color:var(--g)}
+#controls,#powers{margin-top:7px}
+input[type=range]{accent-color:var(--c);width:min(40vw,250px)}
+input[type=checkbox]{accent-color:var(--c)}
+.plots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.pane{position:relative;height:clamp(154px,32vw,320px);background:var(--bg);border:1px solid var(--edge);border-radius:8px;overflow:hidden}
+.pane h2{position:absolute;top:4px;left:6px;z-index:2;margin:0;padding:2px 4px;background:#0e1117c9;border-radius:4px;font-size:clamp(10px,2.3vw,13px);pointer-events:none}
+.viewport{position:absolute;inset:0;touch-action:none;cursor:grab}
+.viewport:active{cursor:grabbing}
+canvas{display:block}
+.axis,.vector-label{position:absolute;z-index:2;pointer-events:none;font:12px Inter,system-ui,sans-serif}
+.axis{color:var(--muted)}
+.vector-label{font-weight:600;text-shadow:0 1px 5px #0e1117}
+.formula{position:absolute;z-index:2;left:5px;bottom:5px;max-width:calc(100% - 10px);padding:3px 5px;border:1px solid var(--edge);border-radius:5px;background:#151d28e6;font-size:clamp(9px,2.1vw,13px);pointer-events:none}
+.legend{display:flex;flex-wrap:wrap;gap:3px 11px;color:var(--muted);font-size:12px;margin-top:7px}
+.legend i{display:inline-block;width:10px;border-top:2px solid var(--key);margin-right:4px;vertical-align:middle}
+#explanation,#fallback{color:var(--muted);font-size:13px;margin-top:5px}
+@media(max-width:450px){main{padding:7px}.bar button,a.switch{font-size:12px}.mat-wrap{font-size:14px}.mat{gap:2px 4px}.vector-label,.axis{font-size:9px}}
+</style>
+</head>
+<body>
+<main>
+<h1>대각화 · ℝ³의 열벡터</h1>
+<nav class="bar" aria-label="차원 및 모드">
+  <button type="button" id="basis-view" aria-pressed="true">대각화 과정</button>
+  <button type="button" id="powers-view" aria-pressed="false">거듭제곱</button>
+  <a class="switch" href="./diagonalization-lab.html">↩ ℝ²에서 보기</a>
+</nav>
+<div class="bar" id="controls">
+  <button type="button" id="play">과정 재생</button>
+  <button type="button" data-step="0" aria-pressed="true">표준기저</button>
+  <button type="button" data-step="1" aria-pressed="false">P의 열</button>
+  <button type="button" data-step="2" aria-pressed="false">AP의 열</button>
+  <button type="button" data-step="3" aria-pressed="false">고유기저의 D</button>
+  <label><input id="probe" type="checkbox"> 입력 x = e₃ 보기</label>
+</div>
+<div class="bar" id="powers" hidden>
+  <label for="power">적용 횟수 m</label><input id="power" type="range" min="0" max="4" value="2"><output id="power-value" for="power">2</output>
+</div>
+<div id="matrices" aria-label="표시된 행렬"></div>
+<div class="plots">
+  <section class="pane"><h2>표준좌표 · 같은 공간의 실제 화살표</h2><div id="standard" class="viewport" aria-label="표준좌표 삼차원 그래픽"></div><div id="standard-formula" class="formula"></div></section>
+  <section class="pane"><h2>고유기저 좌표 · 성분별 스케일</h2><div id="eigen" class="viewport" aria-label="고유기저 좌표 삼차원 그래픽"></div><div id="eigen-formula" class="formula"></div></section>
+</div>
+<div class="legend">
+  <span><i style="--key:var(--c)"></i>첫째 열 · λ₁ = 3</span>
+  <span><i style="--key:var(--y)"></i>둘째 열 · λ₂ = 1</span>
+  <span><i style="--key:var(--g)"></i>셋째 열 · λ₃ = −1</span>
+  <span id="reference-key"><i style="--key:var(--r)"></i>A의 표준기저 열</span>
+  <span id="probe-key" hidden><i style="--key:#eff5ff"></i>선택한 입력의 경로</span>
+</div>
+<p id="explanation"></p>
+<p id="fallback" hidden>이 환경에서는 WebGL을 열 수 없어요. 행렬과 단계별 수식은 그대로 확인할 수 있어요.</p>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script>
+'use strict';
+const el=id=>document.getElementById(id);
+const basis=[[1,0,0],[0,1,0],[0,0,1]];
+const P=[[1,-1,0],[0,1,-1],[1,0,1]];
+const Pinv=[[.5,.5,.5],[-.5,.5,.5],[-.5,-.5,.5]];
+const eigenvalues=[3,1,-1];
+const diagonal=vals=>vals.map((v,i)=>vals.map((_,j)=>i===j?v:0));
+const multiply=(a,b)=>a.map(row=>b[0].map((_,j)=>row.reduce((s,v,i)=>s+v*b[i][j],0)));
+const columns=m=>m[0].map((_,i)=>m.map(row=>row[i]));
+const apply=(m,v)=>m.map(row=>row.reduce((s,x,i)=>s+x*v[i],0));
+const D=diagonal(eigenvalues),A=multiply(multiply(P,D),Pinv),eig=columns(P),aCols=columns(A);
+const sub=['₁','₂','₃'];
+const colors=['#58c4dd','#f4d03f','#83c167'];
+const probeColor='#eff5ff';
+const cap=x=>Math.max(0,Math.min(1,x));
+const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+const scale=(a,k)=>a.map(v=>k*v);
+const fmt=x=>String(Number(x.toFixed(3)));
+const tupleTex=v=>'('+v.map(fmt).join(',')+')^{\\mathsf T}';
+const stageNames=['표준기저의 세 화살표에 A를 곱하면 빨간 점선으로 그려진 A의 열이 나와요.','세 고유벡터를 새 좌표축으로 골라 P의 열에 넣어요. 오른쪽에서는 이 축들을 e′₁, e′₂, e′₃로 표시해요.','A를 세 고유벡터에 적용하면 청록은 3배, 노랑은 그대로, 초록은 원점을 지나 반대 향으로 움직여요. 이 결과가 AP와 PD의 열이에요.','같은 세 출력 화살표를 고유기저 좌표로 읽으면 각 열은 한 좌표에만 성분을 가져요. 이것이 D예요.'];
+let mode='steps',active=0,phase=0,frame=0;
+let yaw=-1.15,pitch=.56;
+const panes=[];
+function math(id,tex){
+  if(window.katex)window.katex.render(tex,el(id),{throwOnError:false});
+  else el(id).textContent=tex;
+}
+function mat(name,values){
+  return '<span class="mat-wrap">'+name+' = <span class="mat">'+values.flat().map(x=>'<span>'+fmt(x)+'</span>').join('')+'</span></span>';
+}
+function createPane(id,isStandard){
+  const T=window.THREE;
+  const host=el(id),overlay=host.parentElement,renderer=new T.WebGLRenderer({antialias:true});
+  renderer.setPixelRatio(Math.min(2,window.devicePixelRatio||1));
+  host.append(renderer.domElement);
+  const scene=new T.Scene();scene.background=new T.Color(0x0e1117);
+  const camera=new T.OrthographicCamera(-4,4,4,-4,.1,150);camera.up.set(0,0,1);
+  const grid=new T.Group();grid.matrixAutoUpdate=false;
+  function vector(value){return new T.Vector3(...value);}
+  function meshLine(points,color,opacity){
+    return new T.Line(new T.BufferGeometry().setFromPoints(points.map(vector)),new T.LineBasicMaterial({color,opacity,transparent:opacity<1,depthWrite:false}));
+  }
+  const ground=new T.GridHelper(10,20,0x42536a,0x354154);
+  ground.rotateX(Math.PI/2);ground.material.opacity=.38;ground.material.transparent=true;ground.material.depthWrite=false;grid.add(ground);
+  const axes=basis.map(v=>meshLine([scale(v,-4),scale(v,4)],0x64758d,.65));
+  scene.add(grid,...axes);
+  function arrow(color){
+    const a=new T.ArrowHelper(vector(basis[0]),vector([0,0,0]),1,color);
+    a.line.material.depthWrite=false;a.cone.material.depthWrite=false;
+    a.line.renderOrder=4;a.cone.renderOrder=4;scene.add(a);return a;
+  }
+  const shafts=colors.map(arrow), probe=arrow(probeColor);
+  const old=aCols.map(v=>{
+    const material=new T.LineDashedMaterial({color:0xfc6255,dashSize:.11,gapSize:.09,transparent:true,opacity:.73,depthWrite:false});
+    const line=new T.Line(new T.BufferGeometry().setFromPoints([vector([0,0,0]),vector(v)]),material);
+    line.computeLineDistances();scene.add(line);return line;
+  });
+  function makeLabel(className,color){
+    const n=document.createElement('span');n.className=className;n.style.color=color;n.setAttribute('aria-hidden','true');overlay.append(n);return n;
+  }
+  const labels=colors.map(c=>makeLabel('vector-label',c));
+  const oldLabels=colors.map(()=>makeLabel('vector-label','#fc6255'));
+  const axisLabels=colors.map(()=>makeLabel('axis','#b4c1d0'));
+  const probeLabel=makeLabel('vector-label',probeColor);
+  function place(n,pt,text,w,h,shift=0){
+    const projected=vector(pt).project(camera);
+    n.hidden=!text;
+    if(!text)return;
+    n.textContent=text;
+    n.style.left=Math.max(1,Math.min(w-30,(projected.x+1)*w/2+4))+'px';
+    n.style.top=Math.max(24,Math.min(h-24,(1-projected.y)*h/2-2+shift))+'px';
+  }
+  function pointArrow(a,p){
+    const direction=vector(p),length=direction.length();
+    a.visible=length>=.015;
+    if(a.visible){a.setDirection(direction.normalize());a.setLength(length,Math.min(length*.34,.23),Math.min(length*.25,.14));}
+  }
+  function render(data){
+    const {width:w,height:h}=host.getBoundingClientRect();
+    if(!w||!h)return;
+    const aspect=w/h,r=data.range,vertical=r*Math.max(1,.67/aspect);
+    camera.left=-vertical*aspect;camera.right=vertical*aspect;camera.top=vertical;camera.bottom=-vertical;
+    const distance=5*r;
+    camera.position.set(distance*Math.cos(pitch)*Math.cos(yaw),distance*Math.cos(pitch)*Math.sin(yaw),distance*Math.sin(pitch));
+    camera.near=.1;camera.far=8*distance;camera.lookAt(0,0,0);
+    camera.updateProjectionMatrix();camera.updateMatrixWorld();
+    const zoomGrid=mode==='powers'?Math.max(1,r/3.2):1;
+    const coord=data.grid.map(a=>vector(scale(a,zoomGrid)));
+    grid.matrix.makeBasis(...coord);
+    grid.matrixWorldNeedsUpdate=true;
+    for(const [i,v] of data.tips.entries()){
+      pointArrow(shafts[i],v);
+      place(labels[i],v,data.names[i],w,h,2*i);
+      old[i].visible=isStandard&&mode==='steps';
+      place(oldLabels[i],aCols[i],old[i].visible?'a'+sub[i]:'',w,h,-8-2*i);
+      axes[i].scale.setScalar(zoomGrid);
+      place(axisLabels[i],scale(basis[i],Math.min(3.6*zoomGrid,r*.82)),(isStandard?'x':'y')+sub[i],w,h,-5);
+    }
+    if(data.probe){pointArrow(probe,data.probe);place(probeLabel,data.probe,isStandard?'x':'[x]',w,h,8);}
+    else{probe.visible=false;probeLabel.hidden=true;}
+    renderer.render(scene,camera);
+  }
+  new ResizeObserver(()=>{
+    const {width,height}=host.getBoundingClientRect();
+    if(width&&height){renderer.setSize(width,height);draw();}
+  }).observe(host);
+  let pointer=null;
+  host.addEventListener('pointerdown',e=>{pointer=[e.clientX,e.clientY];host.setPointerCapture(e.pointerId);});
+  host.addEventListener('pointermove',e=>{
+    if(!pointer)return;
+    yaw-=(e.clientX-pointer[0])*.009;pitch=Math.max(-1.28,Math.min(1.28,pitch+(e.clientY-pointer[1])*.008));
+    pointer=[e.clientX,e.clientY];draw();
+  });
+  for(const event of ['pointerup','pointercancel','lostpointercapture'])host.addEventListener(event,()=>{pointer=null;});
+  return render;
+}
+function modeData(){
+  if(mode==='powers'){
+    const m=el('power').valueAsNumber,diag=diagonal(eigenvalues.map(v=>v**m));
+    return {left:multiply(multiply(P,diag),Pinv),right:diag,m};
+  }
+  const m=cap(phase-1),values=eigenvalues.map(v=>1+(v-1)*m);
+  return {values,diag:diagonal(values)};
+}
+function draw(){
+  const data=modeData();
+  if(mode==='powers'){
+    const lt=columns(data.left),rt=columns(data.right);
+    const range=Math.max(2.25,...lt.concat(rt).map(v=>Math.hypot(...v)*1.08));
+    panes[0]?.({tips:lt,names:sub.map(s=>'a'+s),grid:basis,range});
+    panes[1]?.({tips:rt,names:sub.map(s=>'d'+s),grid:basis,range});
+    return;
+  }
+  const change=cap(phase),values=data.values;
+  const lt=eig.map((v,i)=>mix(basis[i],scale(v,values[i]),change));
+  const rt=basis.map((v,i)=>scale(v,values[i]));
+  const initial=[0,0,1],y=apply(Pinv,initial),rightProbe=apply(data.diag,y);
+  const range=4.6,grid=eig.map((v,i)=>mix(basis[i],v,change));
+  panes[0]?.({tips:lt,names:sub.map(s=>(phase<.48?'e':phase<1.53?'v':'Av')+s),grid,range,probe:el('probe').checked?apply(P,rightProbe):null});
+  panes[1]?.({tips:rt,names:sub.map(s=>(phase<1.53?'e′':'d')+s),grid:basis,range,probe:el('probe').checked?rightProbe:null});
+}
+function updateLabels(){
+  for(const b of document.querySelectorAll('[data-step]'))b.setAttribute('aria-pressed',String(Number(b.dataset.step)===active));
+  el('basis-view').setAttribute('aria-pressed',String(mode==='steps'));
+  el('powers-view').setAttribute('aria-pressed',String(mode==='powers'));
+  el('controls').hidden=mode!=='steps';el('powers').hidden=mode!=='powers';
+  el('reference-key').hidden=mode!=='steps';el('probe-key').hidden=mode!=='steps'||!el('probe').checked;
+  if(mode==='powers'){
+    const data=modeData();
+    el('power-value').value=String(data.m);
+    el('matrices').innerHTML=mat('Aᵐ',data.left)+mat('P',P)+mat('Dᵐ',data.right);
+    math('standard-formula','A^m=P D^m P^{-1}');
+    math('eigen-formula','D^m=\\operatorname{diag}(3^m,1,(-1)^m)');
+    el('explanation').textContent='두 좌표계의 축척은 같은 기준으로 바뀝니다. 적용 횟수를 늘리면 셋째 방향은 홀수 번에서 향을 뒤집고 짝수 번에서 돌아옵니다.';
+    return;
+  }
+  const stepsLeft=['a_i=Ae_i','P=[v_1\\ v_2\\ v_3]','AP=[3v_1\\ v_2\\ -v_3]','AP=PD'];
+  const stepsRight=['P^{-1}v_i=e_i','[v_i]_{\\mathcal B}=e_i','D e_i=\\lambda_i e_i','P^{-1}AP=D'];
+  el('matrices').innerHTML=mat('A',A)+mat('P',P)+mat('D',D)+(active>=2?mat('AP = PD',multiply(A,P)):'');
+  const example=el('probe').checked;
+  const old=[0,0,1],standardResult=apply(A,old),y=apply(Pinv,old),newResult=apply(D,y);
+  math('standard-formula',example?(active>=2?'Ax='+tupleTex(standardResult):'x='+tupleTex(old)):stepsLeft[active]);
+  math('eigen-formula',example?(active>=2?'Dy='+tupleTex(newResult):'y='+tupleTex(y)):stepsRight[active]);
+  el('explanation').textContent=stageNames[active]+' 두 화면은 어느 쪽을 드래그해도 같이 회전합니다.';
+}
+function stop(){cancelAnimationFrame(frame);frame=0;el('play').textContent='과정 재생';}
+function animate(goal,all=false){
+  stop();
+  if(all)phase=0;
+  const from=phase, duration=all?4500:640;
+  let start;
+  function tick(now){
+    start??=now;
+    const p=cap((now-start)/duration);
+    if(all){
+      const f=p*3,k=Math.floor(f),u=f-k;
+      phase=k+u*u*(3-2*u);
+      if(active!==Math.round(f)){active=Math.round(f);updateLabels();}
+    }else phase=from+(goal-from)*p*p*(3-2*p);
+    draw();
+    if(p<1)frame=requestAnimationFrame(tick);else stop();
+  }
+  if(!all||active!==0){active=all?0:goal;updateLabels();}
+  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){phase=goal;active=goal;updateLabels();draw();return;}
+  el('play').textContent='일시정지';frame=requestAnimationFrame(tick);
+}
+function setMode(value){stop();mode=value;updateLabels();draw();}
+try{panes.push(createPane('standard',true),createPane('eigen',false));}
+catch(error){el('fallback').hidden=false;console.warn(error);}
+el('basis-view').addEventListener('click',()=>setMode('steps'));
+el('powers-view').addEventListener('click',()=>setMode('powers'));
+el('power').addEventListener('input',()=>{updateLabels();draw();});
+el('probe').addEventListener('change',()=>{updateLabels();draw();});
+el('play').addEventListener('click',()=>{if(frame)stop();else animate(3,true);});
+for(const b of document.querySelectorAll('[data-step]'))b.addEventListener('click',()=>animate(Number(b.dataset.step)));
+setMode(new URLSearchParams(window.location.search).get('view')==='powers'?'powers':'steps');
+</script>
+</body>
+</html>
