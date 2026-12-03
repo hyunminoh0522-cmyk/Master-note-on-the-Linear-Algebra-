@@ -17,6 +17,8 @@ p{margin:0}
 .bar{display:flex;flex-wrap:wrap;align-items:center;gap:5px 7px}
 button,a.switch{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--edge);border-radius:7px;padding:5px 8px;cursor:pointer;text-decoration:none}
 button[aria-pressed=true]{border-color:var(--c);color:var(--c);background:#16313b}
+button:disabled{opacity:.48;cursor:default}
+#order-status{font-size:13px;color:var(--r)}#order-status[data-match=true]{color:var(--c)}
 a.switch{margin-left:auto;color:var(--c)}
 .zoom{display:inline-flex;gap:3px;align-items:center}
 .zoom button{min-width:28px}
@@ -52,6 +54,7 @@ canvas{display:block}
 <nav class="bar" aria-label="차원 및 모드">
   <button type="button" id="basis-view" aria-pressed="true">대각화 과정</button>
   <button type="button" id="powers-view" aria-pressed="false">거듭제곱</button>
+  <button type="button" id="order-view" aria-pressed="false">열 순서 비교</button>
   <div class="zoom" role="group" aria-label="두 화면 확대·축소">
     <button id="zoom-out" type="button" aria-label="축소">−</button>
     <button id="zoom-reset" type="button" aria-label="배율을 100%로 초기화" title="100%로 돌아가기">100%</button>
@@ -70,15 +73,20 @@ canvas{display:block}
 <div class="bar" id="powers" hidden>
   <label for="power">적용 횟수 m</label><input id="power" type="range" min="0" max="4" value="2"><output id="power-value" for="power">2</output>
 </div>
+<div class="bar" id="column-order" hidden>
+  <button type="button" id="swap-columns" aria-pressed="false">P의 첫 두 열 교환</button>
+  <button type="button" id="match-diagonal" aria-pressed="false" disabled>D의 순서도 맞추기</button>
+  <output id="order-status" aria-live="polite"></output>
+</div>
 <div id="matrices" aria-label="표시된 행렬"></div>
 <div class="plots">
-  <section class="pane"><h2>표준좌표 · 같은 공간의 실제 화살표</h2><div id="standard" class="viewport" aria-label="표준좌표 삼차원 그래픽"></div><div id="standard-formula" class="formula"></div></section>
-  <section class="pane"><h2>고유기저 좌표 · 성분별 스케일</h2><div id="eigen" class="viewport" aria-label="고유기저 좌표 삼차원 그래픽"></div><div id="eigen-formula" class="formula"></div></section>
+  <section class="pane"><h2 id="standard-title">표준좌표 · 같은 공간의 실제 화살표</h2><div id="standard" class="viewport" aria-label="표준좌표 삼차원 그래픽"></div><div id="standard-formula" class="formula"></div></section>
+  <section class="pane"><h2 id="eigen-title">고유기저 좌표 · 성분별 스케일</h2><div id="eigen" class="viewport" aria-label="고유기저 좌표 삼차원 그래픽"></div><div id="eigen-formula" class="formula"></div></section>
 </div>
 <div class="legend">
-  <span><i style="--key:var(--c)"></i>첫째 열 · λ₁ = 3</span>
-  <span><i style="--key:var(--y)"></i>둘째 열 · λ₂ = 1</span>
-  <span><i style="--key:var(--g)"></i>셋째 열 · λ₃ = −1</span>
+  <span><i style="--key:var(--c)"></i>첫째 열 <span class="eigen-key">· λ₁ = 3</span></span>
+  <span><i style="--key:var(--y)"></i>둘째 열 <span class="eigen-key">· λ₂ = 1</span></span>
+  <span><i style="--key:var(--g)"></i>셋째 열 <span class="eigen-key">· λ₃ = −1</span></span>
   <span id="reference-key"><i style="--key:var(--r)"></i>A의 표준기저 열</span>
   <span id="probe-key" hidden><i style="--key:#eff5ff"></i>선택한 입력의 경로</span>
 </div>
@@ -109,6 +117,7 @@ const fmt=x=>String(Number(x.toFixed(3)));
 const tupleTex=v=>'('+v.map(fmt).join(',')+')^{\\mathsf T}';
 const stageNames=['표준기저의 세 화살표에 A를 곱하면 빨간 점선으로 그려진 A의 열이 나와요.','세 고유벡터를 새 좌표축으로 골라 P의 열에 넣어요. 오른쪽에서는 이 축들을 e′₁, e′₂, e′₃로 표시해요.','A를 세 고유벡터에 적용하면 청록은 3배, 노랑은 그대로, 초록은 원점을 지나 반대 향으로 움직여요. 이 결과가 AP와 PD의 열이에요.','같은 세 출력 화살표를 고유기저 좌표로 읽으면 각 열은 한 좌표에만 성분을 가져요. 이것이 D예요.'];
 let mode='steps',active=0,phase=0,frame=0;
+let swapped=false,orderMatched=false;
 let yaw=-1.15,pitch=.56,zoom=100;
 const minZoom=50,maxZoom=300,zoomStep=25;
 const panes=[];
@@ -205,7 +214,22 @@ function createPane(id,isStandard){
   for(const event of ['pointerup','pointercancel','lostpointercapture'])host.addEventListener(event,()=>{pointer=null;});
   return render;
 }
+function orderData(){
+  const positions=swapped?[1,0,2]:[0,1,2];
+  const newBasis=P.map(row=>positions.map(i=>row[i]));
+  const actual=positions.map(i=>eigenvalues[i]);
+  const assigned=orderMatched?actual:eigenvalues;
+  const diag=diagonal(assigned);
+  return {newBasis,actual,assigned,diag,left:multiply(A,newBasis),right:multiply(newBasis,diag),matched:actual.every((v,i)=>v===assigned[i])};
+}
+function toggleColumns(){
+  swapped=!swapped;
+  if(!swapped)orderMatched=false;
+  updateLabels();draw();
+}
+function toggleDiagonal(){orderMatched=!orderMatched;updateLabels();draw();}
 function modeData(){
+  if(mode==='order')return orderData();
   if(mode==='powers'){
     const m=el('power').valueAsNumber,diag=diagonal(eigenvalues.map(v=>v**m));
     return {left:multiply(multiply(P,diag),Pinv),right:diag,m};
@@ -215,11 +239,12 @@ function modeData(){
 }
 function draw(){
   const data=modeData();
-  if(mode==='powers'){
+  if(mode==='powers'||mode==='order'){
     const lt=columns(data.left),rt=columns(data.right);
     const range=Math.max(2.25,...lt.concat(rt).map(v=>Math.hypot(...v)*1.08));
-    panes[0]?.({tips:lt,names:sub.map(s=>'a'+s),grid:basis,range});
-    panes[1]?.({tips:rt,names:sub.map(s=>'d'+s),grid:basis,range});
+    const comparing=mode==='order';
+    panes[0]?.({tips:lt,names:sub.map(s=>(comparing?'열 ':'a')+s),grid:basis,range});
+    panes[1]?.({tips:rt,names:sub.map(s=>(comparing?'열 ':'d')+s),grid:basis,range});
     return;
   }
   const change=cap(phase),values=data.values;
@@ -235,7 +260,28 @@ function updateLabels(){
   el('basis-view').setAttribute('aria-pressed',String(mode==='steps'));
   el('powers-view').setAttribute('aria-pressed',String(mode==='powers'));
   el('controls').hidden=mode!=='steps';el('powers').hidden=mode!=='powers';
+  const comparing=mode==='order';
+  el('order-view').setAttribute('aria-pressed',String(comparing));
+  el('column-order').hidden=!comparing;
+  el('standard-title').textContent=comparing?'표준좌표 · AP′의 열':'표준좌표 · 같은 공간의 실제 화살표';
+  el('eigen-title').textContent=comparing?'표준좌표 · P′D′의 열':'고유기저 좌표 · 성분별 스케일';
+  for(const label of document.querySelectorAll('.eigen-key'))label.hidden=comparing;
   el('reference-key').hidden=mode!=='steps';el('probe-key').hidden=mode!=='steps'||!el('probe').checked;
+  if(comparing){
+    const data=orderData();
+    el('swap-columns').setAttribute('aria-pressed',String(swapped));
+    el('match-diagonal').setAttribute('aria-pressed',String(orderMatched));
+    el('match-diagonal').disabled=!swapped;
+    el('order-status').textContent=data.matched?'AP′ = P′D′':'AP′ ≠ P′D′';
+    el('order-status').dataset.match=String(data.matched);
+    el('matrices').innerHTML=mat('A',A)+mat('P′',data.newBasis)+mat('D′',data.diag);
+    math('standard-formula',"Ap'_1="+data.actual[0]+"p'_1");
+    math('eigen-formula',"(P'D')_1="+data.assigned[0]+"p'_1");
+    el('explanation').textContent=!swapped?'처음에는 같은 번호의 열이 일치합니다. P의 첫 두 열을 교환해 보세요.':
+      data.matched?'D의 대각성분도 같은 순서로 바꾸면 두 화면의 해당 열이 다시 겹칩니다.':
+      '첫째·둘째 고유벡터가 자리를 바꿨어요. 왼쪽은 실제 고윳값으로, 오른쪽은 기존 순서의 고윳값으로 곱합니다.';
+    return;
+  }
   if(mode==='powers'){
     const data=modeData();
     el('power-value').value=String(data.m);
@@ -290,11 +336,15 @@ el('zoom-out').addEventListener('click',()=>setZoom(zoom-zoomStep));
 el('zoom-reset').addEventListener('click',()=>setZoom(100));
 el('zoom-in').addEventListener('click',()=>setZoom(zoom+zoomStep));
 el('powers-view').addEventListener('click',()=>setMode('powers'));
+el('order-view').addEventListener('click',()=>setMode('order'));
+el('swap-columns').addEventListener('click',toggleColumns);
+el('match-diagonal').addEventListener('click',toggleDiagonal);
 el('power').addEventListener('input',()=>{updateLabels();draw();});
 el('probe').addEventListener('change',()=>{updateLabels();draw();});
 el('play').addEventListener('click',()=>{if(frame)stop();else animate(3,true);});
 for(const b of document.querySelectorAll('[data-step]'))b.addEventListener('click',()=>animate(Number(b.dataset.step)));
-setMode(new URLSearchParams(window.location.search).get('view')==='powers'?'powers':'steps');
+const requestedView=new URLSearchParams(window.location.search).get('view');
+setMode(['steps','powers','order'].includes(requestedView)?requestedView:'steps');
 </script>
 </body>
 </html>
