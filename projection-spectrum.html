@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>6.3 · 최적근사와 스펙트럼 분해</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<style>
+:root{color-scheme:dark;--bg:#0E1117;--panel:#171f2b;--border:#364458;--muted:#bcc8d7;--blue:#58C4DD;--yellow:#F4D03F;--green:#83C167;--red:#FC6255}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:#ecf1f7;font:15px/1.5 system-ui,sans-serif}
+main{max-width:1080px;margin:auto;padding:clamp(12px,3vw,28px)}
+nav{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+button{font:inherit;color:inherit;background:#27364b;border:1px solid #4b5e76;border-radius:7px;padding:6px 11px;cursor:pointer}
+button[aria-pressed="true"]{background:#244254;border-color:var(--blue)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--yellow);outline-offset:2px}
+h1{margin:0 0 8px;font-size:clamp(23px,4vw,34px);line-height:1.2}
+.stage{position:relative;overflow:hidden;min-width:0;border:1px solid var(--border);border-radius:11px;background:#111824}
+#view{height:clamp(280px,55vw,410px);touch-action:pan-y}
+#view canvas{display:block;width:100%;height:100%}
+.controls,.math{position:absolute;background:#0e1522ed;border:1px solid var(--border);border-radius:8px;padding:8px 10px}
+.controls{top:10px;right:10px;width:min(218px,46%)}
+.controls label{display:block;margin-bottom:5px}
+input{max-width:100%;width:100%;accent-color:var(--blue)}
+.controls button{font-size:13px}
+.math{left:10px;bottom:10px;max-width:calc(100% - 20px);overflow:auto;color:#fff}
+.katex{font-size:1.04em}
+.legend,.readouts{display:flex;gap:4px 19px;flex-wrap:wrap;margin-top:9px}
+.blue{color:var(--blue)}.yellow{color:var(--yellow)}.green{color:var(--green)}.red{color:var(--red)}
+.readouts{font-variant-numeric:tabular-nums;margin:9px 0 0}
+.readouts span{background:var(--panel);border-radius:6px;padding:3px 8px}
+p{margin:8px 0 0}
+.next{color:var(--muted)}
+details{margin-top:9px;background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:7px 10px}
+summary{cursor:pointer}
+#proofFormula{overflow:auto;margin-top:5px}
+@media(max-width:560px){.controls{position:static;width:auto;border:0;border-top:1px solid var(--border);border-radius:0}.math{bottom:auto;top:6px;left:6px}.controls input{width:100%}}
+</style>
+</head>
+<body>
+<main>
+<nav aria-label="시각화 선택">
+<button id="near" type="button">최적근사</button>
+<button id="spectral" type="button">스펙트럼 분해</button>
+</nav>
+<h1 id="heading"></h1>
+<div class="stage">
+  <div id="view" role="img"></div>
+  <div id="formula" class="math"></div>
+  <div class="controls">
+    <label for="progress" id="sliderLabel"></label>
+    <input id="progress" type="range" min="0" max="1" step=".01">
+    <button id="play" type="button">재생</button>
+    <button id="reset" type="button">처음</button>
+  </div>
+</div>
+<div class="legend" id="legend"></div>
+<div class="readouts" id="readouts"></div>
+<p class="next" id="caption"></p>
+<details id="proof"><summary id="proofTitle"></summary><div id="proofFormula"></div><p id="proofCaption"></p></details>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/three@0.159.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script>
+'use strict';
+const el = (id) => document.getElementById(id);
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const colors = {blue:0x58c4dd, yellow:0xf4d03f, green:0x83c167, red:0xfc6255};
+const panels = {
+  near:{
+    title:'왜 수선의 발이 가장 가까울까?',
+    slider:'평면 위 후보점 위치',
+    description:'평면 위 후보점에서 고정된 입력점까지의 거리를 수직 성분과 평면 성분으로 나눈 삼각형',
+    legend:[['blue','수선 길이 |y − ŷ|'],['yellow','평면 안 이동 |ŷ − w|'],['red','후보점 오차 |y − w|']],
+    formula:String.raw`\|y-w\|^2=\|y-\hat y\|^2+\|\hat y-w\|^2`,
+    plain:'|y − w|² = |y − ŷ|² + |ŷ − w|²',
+    proofTitle:'왜 이동 성분이 수선과 직각일까?',
+    proof:String.raw`y-\hat y\in W^\perp,\quad \hat y-w\in W`,
+    proofPlain:'y − ŷ ∈ W⊥,  ŷ − w ∈ W',
+    proofCaption:'ŷ와 w는 둘 다 평면 안에 있으므로 그 차이도 평면 안에 있어요. 수선은 평면 안의 모든 방향과 직교해요.'
+  },
+  spectral:{
+    title:'왜 직교가 스펙트럼 분해를 단순하게 할까?',
+    slider:'입력에서 변환 결과로',
+    description:'두 정규직교 고유축에 입력을 사영하고 고윳값 3과 1을 각각 곱해 복원하는 평면 벡터',
+    legend:[['blue','고유축 q₊ · λ = 3'],['green','고유축 q₋ · λ = 1'],['yellow','입력 x'],['red','변환 중인 합']],
+    formula:String.raw`Ax=3(q_+q_+^\mathsf{T})x+(q_-q_-^\mathsf{T})x`,
+    plain:'Ax = 3(q₊q₊ᵀ)x + (q₋q₋ᵀ)x',
+    proofTitle:'왜 서로 다른 고윳값의 고유공간은 수직일까?',
+    proof:String.raw`(Aq_+)\cdot q_-=q_+\cdot(Aq_-)\quad\Longrightarrow\quad (3-1)(q_+\cdot q_-)=0`,
+    proofPlain:'(Aq₊) · q₋ = q₊ · (Aq₋)  ⇒  (3 − 1)(q₊ · q₋) = 0',
+    proofCaption:'실대칭행렬 A에서는 내적 안에서 A를 반대쪽으로 옮길 수 있어요. 배율이 다르면 두 축의 내적은 0이어야 해요. 동일한 고윳값일 때는 그 고유공간 안에서 정규직교기저를 고릅니다.'
+  }
+};
+const modeParam = new URLSearchParams(location.search).get('mode');
+let mode = modeParam === 'spectral' ? 'spectral' : 'near';
+let phase = 0, shown = 0, startTime = null, playbackStart = 0;
+const duration = 4600;
+
+function formula(id, expression, plain) {
+  if (window.katex) window.katex.render(expression, el(id), {throwOnError:false});
+  else el(id).textContent = plain;
+}
+
+function readouts(values) {
+  el('readouts').replaceChildren(...values.map((value) => {
+    const span = document.createElement('span');
+    span.textContent = value;
+    return span;
+  }));
+}
+
+function round(value) { return value.toFixed(2); }
+function values(t) {
+  if (mode === 'near') {
+    const h = 1.65;
+    const d = 2.4 * (1-t);
+    readouts(['수직거리² ' + round(h*h), '평면 이동² ' + round(d*d), '후보점 오차² ' + round(h*h+d*d)]);
+    el('caption').textContent = t >= .999
+      ? '후보점이 수선의 발과 일치합니다. 평면 이동이 0이라 이곳에서만 오차가 최소입니다.'
+      : '후보점이 평면 위를 움직여도 파란 수직거리는 고정입니다. 노란 이동 길이만 줄어듭니다.';
+  } else {
+    const plus = (1 + 2*t) / Math.sqrt(2);
+    const minus = 1 / Math.sqrt(2);
+    readouts(['q₊ 성분 ' + round(plus), 'q₋ 성분 ' + round(minus), '합의 표준좌표 (' + round(1+t) + ', ' + round(t) + ')']);
+    el('caption').textContent = t >= .999
+      ? '두 성분의 합이 Ax = (2, 1)입니다. q₊ 쪽만 3배가 되고 q₋ 쪽은 그대로입니다.'
+      : 'x = (1, 0)의 그림자를 고유축 두 개에 내립니다. 두 축이 직교하므로 한 성분을 키워도 다른 축의 내적값은 그대로입니다.';
+  }
+}
+
+let graphics;
+function createGraphics() {
+  const renderer = new THREE.WebGLRenderer({antialias:true,alpha:false});
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1,2));
+  renderer.setClearColor(0x111824);
+  el('view').append(renderer.domElement);
+  const scene = new THREE.Scene();
+  const camera = new THREE.OrthographicCamera(-4,4,3,-3,.1,50);
+  let frame;
+  let width = 1, height = 1;
+
+  function group() {
+    if (frame) {
+      scene.remove(frame);
+      frame.traverse((object) => {
+        object.geometry?.dispose();
+        if (Array.isArray(object.material)) object.material.forEach((m)=>m.dispose());
+        else object.material?.dispose();
+      });
+    }
+    frame = new THREE.Group();
+    scene.add(frame);
+  }
+
+  const v = (x,y,z) => new THREE.Vector3(x,y,z);
+  function line(points,color,opacity=1,dashed=false) {
+    const geometry = new THREE.BufferGeometry().setFromPoints(points);
+    const material = dashed ? new THREE.LineDashedMaterial({color,opacity,transparent:opacity<1,dashSize:.09,gapSize:.06})
+      : new THREE.LineBasicMaterial({color,opacity,transparent:opacity<1});
+    const path = new THREE.Line(geometry,material);
+    if (dashed) path.computeLineDistances();
+    frame.add(path);
+  }
+
+  function arrow(a,b,color) {
+    const dir = b.clone().sub(a);
+    const len = dir.length();
+    if (len <= .015) return;
+    const tip = Math.min(.17,len*.37);
+    frame.add(new THREE.ArrowHelper(dir.normalize(),a,len,color,tip,tip*.72));
+  }
+
+  function dot(p,color,size=.055) {
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(size,12,8),new THREE.MeshBasicMaterial({color}));
+    mesh.position.copy(p);
+    frame.add(mesh);
+  }
+
+  function grid() {
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(7,7),new THREE.MeshBasicMaterial({color:0x263c54,side:THREE.DoubleSide,opacity:.44,transparent:true,depthWrite:false}));
+    plane.rotation.x=-Math.PI/2;
+    plane.position.y=-.025;
+    frame.add(plane);
+    const g = new THREE.GridHelper(7,14,0x65819c,0x42617d);
+    g.material.transparent=true;
+    g.material.opacity=.77;
+    frame.add(g);
+  }
+
+  function approx(t) {
+    const h=v(-.65,.035,.25), y=h.clone().add(v(0,1.65,0));
+    const step=v(.87,0,.493).normalize();
+    const w=h.clone().addScaledVector(step,2.4*(1-t));
+    arrow(h,y,colors.blue);
+    arrow(h,w,colors.yellow);
+    if(t < .999) arrow(w,y,colors.red);
+    else dot(h,colors.green,.077);
+    dot(y,colors.red);dot(w,colors.yellow,.057);dot(h,colors.blue,.058);
+    if(t < .94) {
+      const a=h.clone().addScaledVector(step,.13);
+      const b=a.clone().add(v(0,.13,0));
+      const c=h.clone().add(v(0,.13,0));
+      line([a,b,c],0xf5f6fb);
+    }
+  }
+
+  function spectrum(t) {
+    const origin=v(0,.055,0), plus=v(1,0,1).normalize(), minus=v(1,0,-1).normalize();
+    const p=origin.clone().addScaledVector(plus,(1+2*t)/Math.sqrt(2));
+    const m=origin.clone().addScaledVector(minus,1/Math.sqrt(2));
+    const end=p.clone().add(m).sub(origin), input=origin.clone().add(v(1,0,0));
+    line([origin.clone().addScaledVector(plus,-2.8),origin.clone().addScaledVector(plus,3.2)],colors.blue,.6);
+    line([origin.clone().addScaledVector(minus,-2.8),origin.clone().addScaledVector(minus,3.2)],colors.green,.6);
+    line([p,end],colors.green,.82,true);
+    line([m,end],colors.blue,.82,true);
+    const corner=origin.clone().addScaledVector(plus,.18);
+    line([corner,corner.clone().addScaledVector(minus,.18),origin.clone().addScaledVector(minus,.18)],0xf5f6fb);
+    arrow(origin,input,colors.yellow);
+    arrow(origin,p,colors.blue);arrow(origin,m,colors.green);
+    if(t>.02) arrow(origin,end,colors.red);
+    dot(input,colors.yellow,.035);dot(end,t>.02?colors.red:colors.yellow,.051);
+  }
+
+  function resize() {
+    const rect=el('view').getBoundingClientRect();
+    width=Math.max(1,Math.round(rect.width));
+    height=Math.max(1,Math.round(rect.height));
+    renderer.setSize(width,height,false);
+    draw(shown);
+  }
+
+  function draw(t) {
+    group();
+    const aspect=width/height;
+    const half=Math.max(2.92,2.5/aspect);
+    camera.left=-half*aspect;camera.right=half*aspect;camera.top=half;camera.bottom=-half;
+    if(mode==='near'){
+      camera.position.set(5.5,4.1,6.5);
+      camera.lookAt(.15,.48,.15);
+    }else{
+      camera.position.set(.45,8,.15);camera.up.set(0,0,1);
+      camera.lookAt(.45,0,.15);
+    }
+    if(mode==='near') {camera.up.set(0,1,0);camera.lookAt(.15,.48,.15);}
+    camera.updateProjectionMatrix();
+    grid();
+    if(mode==='near') approx(t); else spectrum(t);
+    renderer.render(scene,camera);
+  }
+
+  new ResizeObserver(resize).observe(el('view'));
+  return {draw,resize};
+}
+
+function changeMode(next) {
+  mode=next;
+  phase=shown=0;
+  startTime=null;
+  const panel=panels[mode];
+  el('near').setAttribute('aria-pressed',String(mode==='near'));
+  el('spectral').setAttribute('aria-pressed',String(mode==='spectral'));
+  el('heading').textContent=panel.title;
+  el('sliderLabel').textContent=panel.slider;
+  el('view').setAttribute('aria-label',panel.description);
+  el('progress').value=0;
+  el('play').textContent='재생';
+  el('legend').replaceChildren(...panel.legend.map(([color,label])=>{
+    const span=document.createElement('span');span.className=color;span.textContent=label;return span;
+  }));
+  el('proof').open=false;
+  el('proofTitle').textContent=panel.proofTitle;
+  el('proofCaption').textContent=panel.proofCaption;
+  formula('formula',panel.formula,panel.plain);
+  formula('proofFormula',panel.proof,panel.proofPlain);
+  values(0);
+  graphics?.draw(0);
+}
+
+for(const key of ['near','spectral']) el(key).addEventListener('click',()=>changeMode(key));
+el('reset').addEventListener('click',()=>changeMode(mode));
+el('progress').addEventListener('input',()=>{
+  startTime=null;phase=Number(el('progress').value);el('play').textContent='재생';
+  if(reduced){shown=phase;values(shown);graphics?.draw(shown);}
+});
+el('play').addEventListener('click',()=>{
+  if(startTime!==null){startTime=null;el('play').textContent='재생';return;}
+  if(phase>=.999){phase=shown=0;}
+  playbackStart=phase;
+  startTime=performance.now();
+  el('play').textContent='일시정지';
+});
+try {graphics=createGraphics();}
+catch(error) {el('view').textContent='이 환경에서는 3D 장면을 표시할 수 없습니다. 아래 조절값과 오차 비교를 사용할 수 있습니다.';}
+changeMode(mode);
+graphics?.resize();
+function animate(now) {
+  if(startTime!==null){
+    phase=Math.min(1,playbackStart+(now-startTime)/duration);
+    el('progress').value=phase;
+    if(phase>=1){startTime=null;el('play').textContent='다시 재생';}
+  }
+  if(Math.abs(phase-shown)>.0001){
+    shown=reduced || Math.abs(phase-shown)<.004 ? phase : shown+(phase-shown)*.25;
+    graphics?.draw(shown);values(shown);
+  }
+  requestAnimationFrame(animate);
+}
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>
