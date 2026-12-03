@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>6.5 · 최소제곱해와 QR 풀이</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<style>
+:root{color-scheme:dark;--bg:#0e1117;--panel:#151f2c;--border:#3b4a60;--muted:#b8c6d6;--cyan:#58c4dd;--yellow:#f4d03f;--green:#83c167;--red:#fc6255}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#edf3fa;font:15px/1.48 system-ui,sans-serif}main{max-width:1080px;margin:auto;padding:clamp(12px,3vw,26px)}
+h1{margin:7px 0 9px;font-size:clamp(23px,4vw,35px);line-height:1.18}p{margin:8px 0}
+nav,.row,.legend,.facts{display:flex;flex-wrap:wrap;align-items:center;gap:6px}nav{gap:9px 18px}
+button{font:inherit;color:inherit;background:#22324a;border:1px solid #465c78;border-radius:7px;padding:5px 9px;cursor:pointer}
+button[aria-pressed="true"]{background:#254555;border-color:var(--cyan)}button:disabled{opacity:.5;cursor:default}
+button:focus-visible,input:focus-visible{outline:2px solid var(--yellow);outline-offset:2px}
+.stage{position:relative;background:#111824;border:1px solid var(--border);border-radius:11px;overflow:hidden}
+#view{height:clamp(278px,51vw,409px)}#view canvas{display:block;width:100%;height:100%}
+.controls,.math{background:#101927ed;border:1px solid var(--border);border-radius:8px;padding:8px 10px;position:absolute}
+.controls{top:10px;right:10px;width:min(239px,54%)}.controls button{font-size:13px}.controls input{width:100%;accent-color:var(--cyan);display:block;margin:8px 0}
+.math{bottom:10px;left:10px;max-width:calc(100% - 20px);overflow:auto}.math .katex{font-size:1.06em}
+.legend{gap:5px 15px;margin-top:8px}.facts{gap:5px 8px;margin-top:9px;font-variant-numeric:tabular-nums}.facts span{padding:3px 8px;background:var(--panel);border-radius:6px}
+.cyan{color:var(--cyan)}.yellow{color:var(--yellow)}.green{color:var(--green)}.red{color:var(--red)}
+#hint{color:var(--muted);min-height:2.8em}
+@media(max-width:560px){.controls{position:static;width:auto;border:0;border-top:1px solid var(--border);border-radius:0}.math{bottom:auto;top:6px;left:6px}.math .katex{font-size:.9em}}
+</style>
+</head>
+<body>
+<main>
+<nav aria-label="차원과 풀이 선택">
+  <div class="row"><button id="r2">R² · 직선</button><button id="r3">R³ · 평면</button></div>
+  <div class="row"><button id="normal">정규방정식</button><button id="qr">QR 후진대입</button></div>
+</nav>
+<h1 id="title"></h1>
+<div class="stage">
+  <div id="view" role="img" aria-label="열공간, 목표 b, 가능한 출력, 그리고 잔차를 표시하는 벡터 장면"></div>
+  <div class="math" id="formula"></div>
+  <div class="controls">
+    <label for="timeline" id="stageName"></label>
+    <input id="timeline" type="range" min="0" step=".01">
+    <div class="row"><button id="previous">이전</button><button id="next">다음</button><button id="play">전체 재생</button></div>
+  </div>
+</div>
+<div id="legend" class="legend"></div>
+<div id="facts" class="facts"></div>
+<p id="hint"></p>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/three@0.159.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script>
+'use strict';
+const el=id=>document.getElementById(id);
+const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const vectors={
+  2:{a:[[1,1,0]],b:[3,1,0],fit:[2,2,0],x:[2],q:[[1/Math.sqrt(2),1/Math.sqrt(2),0]],qRead:[2*Math.sqrt(2)],error:'√2'},
+  3:{a:[[1,1,0],[1,0,1]],b:[3,0,0],fit:[2,1,1],x:[1,1],q:[[1/Math.sqrt(2),1/Math.sqrt(2),0],[1/Math.sqrt(6),-1/Math.sqrt(6),2/Math.sqrt(6)]],qRead:[3/Math.sqrt(2),3/Math.sqrt(6)],error:'√3'}
+};
+const slash=String.fromCharCode(92);
+const m=(...rows)=>slash+'begin{bmatrix}'+rows.map(r=>Array.isArray(r)?r.join('&'):r).join(slash+slash)+slash+'end{bmatrix}';
+const hat=slash+'widehat ';
+const data={
+  2:{matrix:m(1,1),b:m(3,1),gram:'2',normalRhs:'4',q:slash+'tfrac{1}{'+slash+'sqrt2}'+m(1,1),r:slash+'sqrt2',qtb:'2'+slash+'sqrt2',fit:m(2,2),res:m(1,-1),solution:'2'},
+  3:{matrix:m([1,1],[1,0],[0,1]),b:m(3,0,0),gram:m([2,1],[1,2]),normalRhs:m(3,3),
+    q:m(['1/'+slash+'sqrt2','1/'+slash+'sqrt6'],['1/'+slash+'sqrt2','-1/'+slash+'sqrt6'],['0','2/'+slash+'sqrt6']),
+    r:m([slash+'sqrt2','1/'+slash+'sqrt2'],['0',slash+'sqrt6/2']),
+    qtb:m('3/'+slash+'sqrt2','3/'+slash+'sqrt6'),fit:m(2,1,1),res:m(1,-1,-1),solution:m(1,1)}
+};
+const initial=new URLSearchParams(location.search).get('view')||'normal3';
+let dim=initial.endsWith('2')?2:3, method=initial.startsWith('qr')?'qr':'normal';
+let target=0,shown=0,start=null,startPhase=0,lastKey='',scene;
+const last=()=>method==='qr'&&dim===3?5:4;
+const fmt=x=>Math.abs(x)<.005?'0.00':x.toFixed(2);
+const dot=(a,b)=>a.reduce((sum,x,i)=>sum+x*b[i],0);
+const add=(a,b)=>a.map((x,i)=>x+b[i]);
+const scale=(a,s)=>a.map(x=>x*s);
+const subtract=(a,b)=>add(a,scale(b,-1));
+const candidate=(v,weight)=>add(scale(v.a[0],.25*(1-weight)),scale(v.fit,weight));
+function math(tex,plain){
+  if(window.katex)window.katex.render(tex,el('formula'),{throwOnError:false});
+  else el('formula').textContent=plain;
+}
+function legend(parts){
+  el('legend').replaceChildren(...parts.map(([tone,copy])=>{
+    const span=document.createElement('span');span.className=tone;span.textContent=copy;return span;
+  }));
+}
+function facts(values){
+  el('facts').replaceChildren(...values.map(value=>{
+    const span=document.createElement('span');span.textContent=value;return span;
+  }));
+}
+function update(stageValue){
+  const s=Math.min(last(),Math.floor(stageValue+1e-6)), g=data[dim], v=vectors[dim];
+  const frameKey=[dim,method,s].join('/');
+  if(lastKey!==frameKey){
+    lastKey=frameKey;
+    const outputLabel=dim===2?'직선':'평면';
+    let steps;
+    const result=['출력과 잔차 확인',hat+'x='+g.solution+','+slash+'quad '+hat+'b='+g.fit+','+slash+'quad r='+g.res,
+      '최소제곱해, 사영점, 잔차',
+      '초록 사영점이 가장 가까운 출력입니다. 빨간 잔차는 열공간에 수직이고, 그 길이가 최소제곱오차입니다.'];
+    if(method==='normal'){
+      steps=[
+        ['열공간과 목표', 'A='+g.matrix+','+slash+'quad b='+g.b,'A의 열과 목표 b',
+          '파란 열벡터의 결합으로 닿을 수 있는 곳이 열공간 '+outputLabel+'입니다. 노란 목표 b는 그 밖에 있습니다.'],
+        ['출력을 움직여 잔차 비교','r(x)=b-Ax','r(x) = b − Ax',
+          '초록 후보 출력 Ax를 열공간 안에서 움직입니다. 빨간 잔차는 후보에서 목표 b로 향하는 화살표입니다.'],
+        ['잔차가 모든 열에 수직','(a_j'+slash+'cdot r)=0'+slash+'quad'+slash+'Longleftrightarrow'+slash+'quad A^{'+slash+'mathsf T}r=0','모든 열과 잔차의 내적은 0',
+          '잔차를 각 열에 내적해 보세요. 둘 다 0이면 평면의 모든 방향과 직교합니다.'.replace('둘 다',dim===2?'그 값이':'둘 다').replace('평면',outputLabel)],
+        ['정규방정식 풀기',g.gram+hat+'x='+g.normalRhs,'정규방정식 (AᵀA)x̂ = Aᵀb',
+          dim===2?'2x̂ = 4이므로 x̂ = 2입니다. 첫 열을 2배 하면 사영점에 도달합니다.':
+          '두 식을 빼면 x̂₁ = x̂₂이고, 두 식을 더하면 두 계수의 합이 2입니다. 각 계수는 1입니다.'],
+        result
+      ];
+    }else{
+      steps=[
+        ['열공간과 목표','A='+g.matrix+','+slash+'quad b='+g.b,'A의 열과 목표 b',
+          '같은 A와 b로 시작합니다. 파란 열들이 가능한 출력 공간을 만듭니다.'],
+        ['정규직교 축 Q와 좌표 R','Q='+g.q+','+slash+'quad R='+g.r,'A = QR, QᵀQ = I',
+          'A를 QR로 분해합니다. 파란 방향은 정규직교 축으로 바뀌고, R에는 원래 열을 만드는 좌표가 담깁니다.'],
+        ['Qᵀ로 사영 좌표 읽기','c=Q^{'+slash+'mathsf T}b='+g.qtb+','+slash+'quad '+hat+'b=Qc','c = Qᵀb, b̂ = Qc',
+          '노란 목표를 파란 축마다 내적해 좌표 c를 읽습니다. 녹색 성분을 더하면 사영점에 도달합니다.'],
+        dim===2?['R의 식 풀기',g.r+hat+'x='+g.qtb+','+slash+'quad '+hat+'x=2','√2 x̂ = 2√2',
+          'Q의 좌표를 원래 A의 가중치로 바꾸는 식입니다. √2로 나누면 x̂ = 2입니다.']:
+          ['후진대입 · 마지막 행',slash+'tfrac{'+slash+'sqrt6}{2}'+hat+'x_2='+slash+'tfrac{3}{'+slash+'sqrt6}'+','+slash+'quad '+hat+'x_2=1','R의 마지막 행에서 x̂₂ = 1',
+           'R의 마지막 행에는 x̂₂ 하나만 남습니다. 아래 식부터 풀어 x̂₂ = 1을 얻습니다.'],
+        ...(dim===3?[['후진대입 · 위 행',slash+'sqrt2'+hat+'x_1+'+slash+'tfrac{1}{'+slash+'sqrt2}(1)='+slash+'tfrac{3}{'+slash+'sqrt2}'+','+slash+'quad '+hat+'x_1=1','R의 위 행에서 x̂₁ = 1',
+          '이미 구한 x̂₂를 위 식에 대입합니다. 그러면 x̂₁도 1입니다.']]:[]),
+        result
+      ];
+    }
+    const [name,tex,plain,description]=steps[s];
+    el('stageName').textContent=(s+1)+' / '+steps.length+' · '+name;
+    math(tex,plain);
+    el('hint').textContent=description;
+    legend([['cyan',method==='qr'&&s>=1?'정규직교 축 Q':'A의 열 방향'],['yellow','목표 b'],['green',s>=last()?'최적 출력 b̂':'가능한 출력'],['red','잔차 r']]);
+  }
+  if(method==='normal'&&(s===1||s===2)){
+    const p=candidate(v,Math.max(0,Math.min(1,stageValue-1)));
+    const r=subtract(v.b,p);
+    facts([...v.a.map((a,i)=>'a'+(i+1)+' · r = '+fmt(dot(a,r))),'‖r‖ = '+fmt(Math.hypot(...r))]);
+  }else if(method==='qr'&&s>=2&&s<last()){
+    facts(v.qRead.map((value,i)=>'q'+(i+1)+' · b = '+fmt(value)));
+  }else if(s===last()){
+    facts(['x̂ = ('+v.x.join(', ')+')','b̂ = ('+v.fit.slice(0,dim).join(', ')+')','최소제곱오차 = '+v.error]);
+  }else facts([]);
+  el('previous').disabled=target<=0;
+  el('next').disabled=target>=last();
+}
+
+function createScene(){
+  const node=el('view');
+  const renderer=new THREE.WebGLRenderer({antialias:true});
+  renderer.setPixelRatio(Math.min(2,devicePixelRatio||1));renderer.setClearColor(0x111824);
+  node.append(renderer.domElement);
+  const world=new THREE.Scene(), camera=new THREE.OrthographicCamera(-4,4,3,-3,.1,40);
+  const standard=new THREE.GridHelper(9,18,0x65849e,0x425c75);
+  standard.rotation.x=Math.PI/2;standard.material.transparent=true;standard.material.opacity=.64;world.add(standard);
+  standard.position.z=-.025;
+  const planeGroup=new THREE.Group();world.add(planeGroup);
+  const plane=new THREE.Mesh(new THREE.PlaneGeometry(6.5,6.5),new THREE.MeshBasicMaterial({color:0x2e4d69,side:THREE.DoubleSide,transparent:true,opacity:.4,depthWrite:false}));
+  planeGroup.add(plane);plane.position.z=-.035;
+  const pg=new THREE.GridHelper(6.5,13,0x688aa7,0x446782);
+  pg.rotation.x=Math.PI/2;pg.position.z=-.028;pg.material.transparent=true;pg.material.opacity=.74;planeGroup.add(pg);
+  const vv=a=>new THREE.Vector3(...a), u=vv(vectors[3].q[0]),v=vv(vectors[3].q[1]);
+  planeGroup.setRotationFromMatrix(new THREE.Matrix4().makeBasis(u,v,u.clone().cross(v)));
+  planeGroup.position.copy(u.clone().multiplyScalar(.82).addScaledVector(v,1.1));
+  const palette={cyan:0x58c4dd,yellow:0xf4d03f,green:0x83c167,red:0xfc6255,axis:0x5d9bad,gray:0xd1e0eb};
+  const materials=Object.fromEntries(Object.entries(palette).map(([name,color])=>[name,new THREE.MeshBasicMaterial({color})]));
+  const seg=new THREE.CylinderGeometry(.018,.018,1,9),tipGeo=new THREE.ConeGeometry(.077,.16,12);
+  const up=new THREE.Vector3(0,1,0),zero=[0,0,0];
+  function kit(){
+    const group=new THREE.Group(),shaft=new THREE.Mesh(seg),tip=new THREE.Mesh(tipGeo);
+    group.add(shaft,tip);world.add(group);
+    return {group,shaft,tip};
+  }
+  const arrows=Array.from({length:14},kit);
+  let used=0,w=1,h=1;
+  function arrow(a,b,name,head=true){
+    const direction=vv(b).sub(vv(a)),n=direction.length();
+    if(n<.016)return;
+    const obj=arrows[used++],vec=direction.normalize(),headLen=head?Math.min(.16,n*.4):0;
+    const shaftLen=n-headLen*.8;
+    obj.group.visible=true;obj.shaft.material=materials[name];obj.tip.material=materials[name];
+    obj.shaft.quaternion.setFromUnitVectors(up,vec);
+    obj.shaft.position.copy(vv(a)).addScaledVector(vec,shaftLen*.5);
+    obj.shaft.scale.set(head?1:.53,shaftLen,head?1:.53);
+    obj.tip.visible=head;obj.tip.scale.setScalar(headLen/.16);obj.tip.quaternion.copy(obj.shaft.quaternion);
+    obj.tip.position.copy(vv(b)).addScaledVector(vec,-headLen*.5);
+  }
+  const dotGeo=new THREE.SphereGeometry(.055,12,9);
+  const foot=new THREE.Mesh(dotGeo,materials.green);world.add(foot);
+  const objective=new THREE.Mesh(dotGeo,materials.yellow);world.add(objective);
+  function draw(t){
+    used=0;foot.visible=false;
+    const s=Math.min(last(),Math.floor(t+1e-6)), fraction=Math.max(0,t-s), p=vectors[dim];
+    const aspect=w/h,half=Math.max(2.63,2.72/aspect);
+    camera.left=-half*aspect;camera.right=half*aspect;camera.top=half;camera.bottom=-half;
+    if(dim===2){camera.position.set(1.3,1.12,10);camera.up.set(0,1,0);camera.lookAt(1.3,1.12,0);}
+    else{camera.position.set(6,-4.6,4.4);camera.up.set(0,0,1);camera.lookAt(1.1,.45,.6);}
+    camera.updateProjectionMatrix();
+    standard.visible=dim===2;planeGroup.visible=dim===3;
+    if(dim===2)arrow(scale(p.q[0],-3),scale(p.q[0],4.3),'axis',false);
+    const useQ=method==='qr'&&s>=1;
+    (useQ?p.q:p.a).forEach(a=>arrow(zero,a,'cyan'));
+    arrow(zero,p.b,'yellow');objective.position.copy(vv(p.b));
+
+    let point;
+    if(method==='normal'&&s>=1)point=candidate(p,Math.max(0,Math.min(1,t-1)));
+    if(method==='qr'&&s>=2){
+      if(s===2){
+        const portions=p.qRead.map((c,i)=>scale(p.q[i],c));
+        const segments=dim-1;
+        let guide=zero;
+        for(const portion of portions){
+          const end=add(guide,portion);
+          arrow(guide,end,'gray',false);guide=end;
+        }
+        foot.visible=true;foot.position.copy(vv(p.fit));
+        let position=zero;
+        for(let i=0;i<segments;i++){
+          const ending=add(position,scale(portions[i],Math.max(0,Math.min(1,fraction*segments-i))));
+          arrow(position,ending,'green');position=ending;
+        }
+        if(fraction>.985)point=p.fit;
+      }else point=p.fit;
+    }
+    if(point){
+      arrow(zero,point,'green');arrow(point,p.b,'red');
+      foot.visible=true;foot.position.copy(vv(point));
+      if(s>=2){
+        const residual=subtract(p.b,point);
+        const one=scale(p.q[0],.18), two=scale(residual,.18/Math.hypot(...residual));
+        arrow(add(point,one),add(add(point,one),two),'gray',false);
+        arrow(add(add(point,one),two),add(point,two),'gray',false);
+      }
+    }
+    for(let i=used;i<arrows.length;i++)arrows[i].group.visible=false;
+    renderer.render(world,camera);
+  }
+  function resize(){
+    const box=node.getBoundingClientRect();w=Math.max(1,Math.round(box.width));h=Math.max(1,Math.round(box.height));
+    renderer.setSize(w,h,false);draw(shown);
+  }
+  new ResizeObserver(resize).observe(node);
+  return {draw,resize};
+}
+
+function stop(){start=null;el('play').textContent='전체 재생';}
+function seek(value,exact=false){
+  stop();target=Math.max(0,Math.min(last(),value));
+  if(exact||reduced)shown=target;
+  el('timeline').value=target;update(shown);scene?.draw(shown);
+}
+function change(d,m){
+  dim=d;method=m;lastKey='';
+  el('r2').setAttribute('aria-pressed',String(d===2));el('r3').setAttribute('aria-pressed',String(d===3));
+  el('normal').setAttribute('aria-pressed',String(m==='normal'));el('qr').setAttribute('aria-pressed',String(m==='qr'));
+  el('title').textContent=(d===2?'R²에서 ':'R³에서 ')+(m==='normal'?'정규방정식으로 최소제곱 풀기':'QR로 최소제곱 풀기');
+  el('timeline').max=last();seek(0,true);
+}
+el('r2').onclick=()=>change(2,method);el('r3').onclick=()=>change(3,method);
+el('normal').onclick=()=>change(dim,'normal');el('qr').onclick=()=>change(dim,'qr');
+el('timeline').oninput=()=>seek(Number(el('timeline').value));
+el('previous').onclick=()=>seek(Math.ceil(target)-1,true);
+el('next').onclick=()=>seek(Math.floor(target)+1,true);
+el('play').onclick=()=>{
+  if(start!==null){stop();return;}
+  if(target>=last()-.001)seek(0,true);
+  startPhase=target;start=performance.now();el('play').textContent='일시정지';
+};
+try{scene=createScene();}catch(error){el('view').textContent='이 환경에서는 3D 화면이 표시되지 않습니다. 단계별 수식과 수치는 사용할 수 있습니다.';}
+change(dim,method);scene?.resize();
+function frame(now){
+  if(start!==null){
+    target=Math.min(last(),startPhase+(now-start)/2600);
+    el('timeline').value=target;
+    if(target>=last())stop();
+  }
+  if(Math.abs(target-shown)>.0001){
+    shown=reduced||Math.abs(target-shown)<.003?target:shown+(target-shown)*.25;
+    scene?.draw(shown);update(shown);
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
