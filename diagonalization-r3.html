@@ -18,6 +18,10 @@ p{margin:0}
 button,a.switch{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--edge);border-radius:7px;padding:5px 8px;cursor:pointer;text-decoration:none}
 button[aria-pressed=true]{border-color:var(--c);color:var(--c);background:#16313b}
 a.switch{margin-left:auto;color:var(--c)}
+.zoom{display:inline-flex;gap:3px;align-items:center}
+.zoom button{min-width:28px}
+.zoom button:disabled{opacity:.45;cursor:default}
+#zoom-reset{min-width:52px;font-variant-numeric:tabular-nums}
 :focus-visible{outline:2px solid var(--c);outline-offset:2px}
 #matrices{display:flex;gap:6px 14px;flex-wrap:wrap;align-items:center;margin:8px 0;padding:6px 9px;border:1px solid var(--edge);border-radius:8px;background:var(--surface)}
 .mat-wrap{display:inline-flex;align-items:center;gap:4px;font:16px/1 "STIX Two Text",Georgia,serif;white-space:nowrap}
@@ -48,6 +52,11 @@ canvas{display:block}
 <nav class="bar" aria-label="차원 및 모드">
   <button type="button" id="basis-view" aria-pressed="true">대각화 과정</button>
   <button type="button" id="powers-view" aria-pressed="false">거듭제곱</button>
+  <div class="zoom" role="group" aria-label="두 화면 확대·축소">
+    <button id="zoom-out" type="button" aria-label="축소">−</button>
+    <button id="zoom-reset" type="button" aria-label="배율을 100%로 초기화" title="100%로 돌아가기">100%</button>
+    <button id="zoom-in" type="button" aria-label="확대">+</button>
+  </div>
   <a class="switch" href="./diagonalization-lab.html">↩ ℝ²에서 보기</a>
 </nav>
 <div class="bar" id="controls">
@@ -100,7 +109,8 @@ const fmt=x=>String(Number(x.toFixed(3)));
 const tupleTex=v=>'('+v.map(fmt).join(',')+')^{\\mathsf T}';
 const stageNames=['표준기저의 세 화살표에 A를 곱하면 빨간 점선으로 그려진 A의 열이 나와요.','세 고유벡터를 새 좌표축으로 골라 P의 열에 넣어요. 오른쪽에서는 이 축들을 e′₁, e′₂, e′₃로 표시해요.','A를 세 고유벡터에 적용하면 청록은 3배, 노랑은 그대로, 초록은 원점을 지나 반대 향으로 움직여요. 이 결과가 AP와 PD의 열이에요.','같은 세 출력 화살표를 고유기저 좌표로 읽으면 각 열은 한 좌표에만 성분을 가져요. 이것이 D예요.'];
 let mode='steps',active=0,phase=0,frame=0;
-let yaw=-1.15,pitch=.56;
+let yaw=-1.15,pitch=.56,zoom=100;
+const minZoom=50,maxZoom=300,zoomStep=25;
 const panes=[];
 function math(id,tex){
   if(window.katex)window.katex.render(tex,el(id),{throwOnError:false});
@@ -159,7 +169,7 @@ function createPane(id,isStandard){
   function render(data){
     const {width:w,height:h}=host.getBoundingClientRect();
     if(!w||!h)return;
-    const aspect=w/h,r=data.range,vertical=r*Math.max(1,.67/aspect);
+    const aspect=w/h,r=data.range,vertical=r*Math.max(1,.67/aspect)*100/zoom;
     camera.left=-vertical*aspect;camera.right=vertical*aspect;camera.top=vertical;camera.bottom=-vertical;
     const distance=5*r;
     camera.position.set(distance*Math.cos(pitch)*Math.cos(yaw),distance*Math.cos(pitch)*Math.sin(yaw),distance*Math.sin(pitch));
@@ -175,7 +185,7 @@ function createPane(id,isStandard){
       old[i].visible=isStandard&&mode==='steps';
       place(oldLabels[i],aCols[i],old[i].visible?'a'+sub[i]:'',w,h,-8-2*i);
       axes[i].scale.setScalar(zoomGrid);
-      place(axisLabels[i],scale(basis[i],Math.min(3.6*zoomGrid,r*.82)),(isStandard?'x':'y')+sub[i],w,h,-5);
+      place(axisLabels[i],scale(basis[i],Math.min(3.6*zoomGrid,vertical*.82)),(isStandard?'x':'y')+sub[i],w,h,-5);
     }
     if(data.probe){pointArrow(probe,data.probe);place(probeLabel,data.probe,isStandard?'x':'[x]',w,h,8);}
     else{probe.visible=false;probeLabel.hidden=true;}
@@ -266,9 +276,19 @@ function animate(goal,all=false){
   el('play').textContent='일시정지';frame=requestAnimationFrame(tick);
 }
 function setMode(value){stop();mode=value;updateLabels();draw();}
+function setZoom(percent){
+  zoom=Math.max(minZoom,Math.min(maxZoom,percent));
+  el('zoom-reset').textContent=zoom+'%';
+  el('zoom-out').disabled=zoom===minZoom;
+  el('zoom-in').disabled=zoom===maxZoom;
+  draw();
+}
 try{panes.push(createPane('standard',true),createPane('eigen',false));}
 catch(error){el('fallback').hidden=false;console.warn(error);}
 el('basis-view').addEventListener('click',()=>setMode('steps'));
+el('zoom-out').addEventListener('click',()=>setZoom(zoom-zoomStep));
+el('zoom-reset').addEventListener('click',()=>setZoom(100));
+el('zoom-in').addEventListener('click',()=>setZoom(zoom+zoomStep));
 el('powers-view').addEventListener('click',()=>setMode('powers'));
 el('power').addEventListener('input',()=>{updateLabels();draw();});
 el('probe').addEventListener('change',()=>{updateLabels();draw();});
