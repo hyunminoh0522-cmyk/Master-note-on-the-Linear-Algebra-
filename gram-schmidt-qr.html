@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>6.4 · 그람–슈미트와 QR 분해</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<style>
+:root{color-scheme:dark;--bg:#0E1117;--panel:#151f2b;--border:#364458;--muted:#b3c0d2;--cyan:#58C4DD;--yellow:#F4D03F;--green:#83C167;--red:#FC6255}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#edf2fa;font:15px/1.5 system-ui,sans-serif}main{max-width:1090px;margin:auto;padding:clamp(12px,3vw,27px)}
+nav,.row,.legend{display:flex;flex-wrap:wrap;gap:7px;align-items:center}nav{margin-bottom:9px}
+button{font:inherit;color:inherit;background:#223147;border:1px solid #4b5d77;border-radius:7px;padding:6px 10px;cursor:pointer}
+button[aria-pressed="true"]{background:#244454;border-color:var(--cyan)}button:focus-visible,input:focus-visible{outline:2px solid var(--yellow);outline-offset:2px}
+h1{margin:0 0 9px;font-size:clamp(22px,4vw,35px);line-height:1.15}
+.stage{position:relative;border:1px solid var(--border);border-radius:11px;background:#111824;overflow:hidden}
+#view{height:clamp(280px,49vw,410px)}#view canvas{display:block;width:100%;height:100%}
+.controls,.math{position:absolute;background:#0e1724ed;border:1px solid var(--border);border-radius:8px;padding:8px 10px}
+.controls{top:10px;right:10px;width:min(250px,47%)}.controls button{font-size:13px}.math{bottom:10px;left:10px;max-width:calc(100% - 20px);overflow:auto}
+input{width:100%;display:block;accent-color:var(--cyan);margin:8px 0}
+.legend{gap:5px 18px;margin-top:8px}.cyan{color:var(--cyan)}.yellow{color:var(--yellow)}.green{color:var(--green)}.red{color:var(--red)}
+#hint{margin:8px 0;color:var(--muted);min-height:2.8em}
+.matrices{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;background:var(--panel);border:1px solid var(--border);padding:8px 12px;border-radius:8px;overflow:auto}
+.matrix{display:inline-table;border-inline:2px solid #93a7c1;border-radius:5px;border-collapse:separate;border-spacing:2px;vertical-align:middle;font-variant-numeric:tabular-nums}
+.matrix td{padding:2px 5px;text-align:center;min-width:32px}.selected{background:#284658;color:#d1f9ff}.active{background:#58471c;color:#ffe793}.muted{color:#96a5b6}
+@media(max-width:570px){.controls{position:static;width:auto;border:0;border-top:1px solid var(--border);border-radius:0}.math{bottom:auto;top:6px;left:6px}.matrix td{padding:2px 3px}}
+</style>
+</head>
+<body>
+<main>
+<nav aria-label="시각화 선택"><button id="plane">그람–슈미트 · R²</button><button id="space">그람–슈미트 · R³</button><button id="qr">QR 분해</button></nav>
+<h1 id="title"></h1>
+<div class="stage">
+  <div id="view" role="img" aria-label="벡터와 사영 과정을 표시하는 격자"></div>
+  <div id="formula" class="math"></div>
+  <div class="controls">
+    <div class="row" id="columns" aria-label="열 선택"></div>
+    <label for="timeline">진행 단계</label>
+    <input id="timeline" type="range" min="0" step=".001" value="0">
+    <div class="row"><button id="play">전체 재생</button><button id="reset">처음</button></div>
+  </div>
+</div>
+<div id="legend" class="legend"></div>
+<p id="hint"></p>
+<div id="matrices" class="matrices"></div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/three@0.159.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script>
+'use strict';
+const el=id=>document.getElementById(id);
+const palette={cyan:0x58c4dd,yellow:0xf4d03f,green:0x83c167,red:0xfc6255,gray:0x59728c};
+const A=[[2,2,0],[1,3,0],[1,2,2]];
+const dot=(a,b)=>a.reduce((sum,value,i)=>sum+value*b[i],0);
+const scaled=(a,t)=>a.map(x=>x*t);
+const add=(a,b)=>a.map((x,i)=>x+b[i]);
+const blend=(a,b,t)=>add(scaled(a,1-t),scaled(b,t));
+const length=a=>Math.sqrt(dot(a,a));
+const zero=[0,0,0];
+const sqrt2=Math.sqrt(2);
+const displayedR=[['2√2','2√2','3/√2'],['0','√2','1/√2'],['0','0','2']];
+const displayedQ=[['1/√2','−1/√2','0'],['1/√2','1/√2','0'],['0','0','1']];
+function factor(columns) {
+  const axes=[], rests=[], coefficients=[];
+  for(const a of columns){
+    const column=axes.map(q=>dot(q,a));
+    const residuals=[a];
+    for(let i=0;i<axes.length;i++) residuals.push(add(residuals[i],scaled(axes[i],-column[i])));
+    const residue=residuals[residuals.length-1];
+    const norm=length(residue);
+    if(norm<1e-12) throw new Error('종속인 열');
+    axes.push(scaled(residue,1/norm));rests.push(residuals);coefficients.push([...column,norm]);
+  }
+  return {axes,rests,coefficients};
+}
+const {axes,rests,coefficients}=factor(A);
+const urlMode=new URLSearchParams(location.search).get('mode');
+let mode=['plane','space','qr'].includes(urlMode)?urlMode:'plane';
+let phase=0,shown=0,timestamp=null,playFrom=0,key='';
+const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const size=()=>mode==='plane'?2:3;
+function timing(t){
+  const n=size(), col=Math.min(n-1,Math.floor(t));
+  const local=t-col, sections=mode==='qr'?col+1:col+2;
+  const section=Math.min(sections-1,Math.floor(local*sections));
+  return {col,section,within:Math.min(1,local*sections-section),sections};
+}
+
+function matrix(label,read,col,row){
+  const block=document.createElement('div');
+  block.append(document.createTextNode(label+' = '));
+  const table=document.createElement('table');
+  table.className='matrix';
+  table.setAttribute('aria-label',label+' 행렬');
+  for(let i=0;i<size();i++){
+    const tr=table.insertRow();
+    for(let j=0;j<size();j++){
+      const td=tr.insertCell();td.textContent=read(i,j);
+      if(j===col)td.className=i===row?'active':'selected';
+      if(label==='R'&&i>j)td.classList.add('muted');
+    }
+  }
+  block.append(table);return block;
+}
+function renderMath(tex,plain){
+  if(window.katex)window.katex.render(tex,el('formula'),{throwOnError:false});
+  else el('formula').textContent=plain;
+}
+function explain(t){
+  const {col,section,sections}=timing(t);
+  const k=col+1,i=section;
+  const newKey=[mode,col,section,t>=size()].join('/');
+  if(key===newKey)return;
+  key=newKey;
+  for(const b of el('columns').children)b.setAttribute('aria-pressed',String(Number(b.dataset.col)===col));
+  if(mode==='qr'){
+    renderMath('a_{'+k+'}='+Array.from({length:k},(_,j)=>'r_{'+(j+1)+k+'}q_{'+(j+1)+'}').join('+'),
+      'a'+k+' = '+Array.from({length:k},(_,j)=>'r'+(j+1)+k+'q'+(j+1)).join(' + '));
+    el('hint').textContent=t>=size()?'세 열을 모두 복원했습니다. R의 각 열은 A의 해당 열을 만드는 정규직교 좌표입니다.':
+      'R의 '+k+'번째 열에서 '+(i+1)+'행 값을 읽고 q'+(i+1)+' 방향으로 이어 붙입니다. '+k+'번째 축 뒤에는 사용한 방향이 없어서 아래쪽은 0입니다.';
+    el('matrices').replaceChildren(matrix('A',(a,b)=>A[b][a],col,-1),
+      matrix('Q',(a,b)=>displayedQ[a][b],i,-1),matrix('R',(a,b)=>displayedR[a][b],col,i));
+  }else{
+    const r=String.fromCharCode(92);
+    if(i===0){
+      renderMath('a_{'+k+'}', '입력 a'+k);
+      el('hint').textContent=col===0?'첫 열 그대로 첫 직교방향을 잡습니다. 첫 단계에는 빼낼 공통 성분이 없습니다.':
+      col===2?'세 번째 열에서 파란 두 축이 만드는 평면 성분을 빼면, 그 평면에 수직인 방향이 남습니다.':
+      '노란 a'+k+'에서 이미 확보한 q축 방향의 성분을 빼낼 준비를 합니다.';
+    }else if(i<sections-1){
+      renderMath('r_{'+i+k+'}=q_{'+i+'}^{'+r+'mathsf{T}}a_{'+k+'},'+r+'qquad -r_{'+i+k+'}q_{'+i+'}',
+        '이전 축 q'+i+' 방향 성분 r'+i+k+'q'+i+' 빼기');
+      el('hint').textContent='q'+i+' 방향의 사영 성분을 빼는 중입니다. 노란 화살표는 빼낼 성분, 빨간 화살표는 남은 벡터입니다.';
+    }else{
+      renderMath('r_{'+k+k+'}='+r+'|v_{'+k+'}'+r+'|,'+r+'qquad q_{'+k+'}=v_{'+k+'}/r_{'+k+k+'}',
+        '잔차 v'+k+'를 길이 r'+k+k+'로 나누어 q'+k+' 만들기');
+      el('hint').textContent=t>=size()?'정규직교 축이 완성됐습니다. 이 축들이 만드는 공간은 처음 열들이 생성한 공간과 같습니다.':
+      '남은 방향은 이전 축들과 직교합니다. 방향을 유지하며 길이만 1로 바꾸면 새 정규직교 축이 됩니다.';
+    }
+    el('matrices').replaceChildren(matrix('A',(a,b)=>A[b][a],col,-1));
+  }
+}
+
+function renderer(){
+  const root=el('view');
+  const webgl=new THREE.WebGLRenderer({antialias:true});
+  webgl.setPixelRatio(Math.min(devicePixelRatio||1,2));webgl.setClearColor(0x111824);root.append(webgl.domElement);
+  const scene=new THREE.Scene(), camera=new THREE.OrthographicCamera(-4,4,3,-3,.1,50);
+  const plane=new THREE.Mesh(new THREE.PlaneGeometry(8,8),new THREE.MeshBasicMaterial({color:0x263b53,transparent:true,opacity:.34,depthWrite:false,side:THREE.DoubleSide}));
+  plane.position.set(1.5,1.5,-.04);
+  scene.add(plane);
+  const grid=new THREE.GridHelper(8,16,0x67829f,0x45607d);
+  grid.rotation.x=Math.PI/2;grid.position.set(1.5,1.5,-.025);
+  grid.material.transparent=true;grid.material.opacity=.72;scene.add(grid);
+  const moving=new THREE.Group();scene.add(moving);
+  const v=(a)=>new THREE.Vector3(...a);
+  const model=new THREE.CylinderGeometry(.022,.022,1,9);
+  const tipModel=new THREE.ConeGeometry(.081,.18,12);
+  const unitY=new THREE.Vector3(0,1,0);
+  const mats=Object.fromEntries(Object.entries(palette).map(([name,color])=>[name,new THREE.MeshBasicMaterial({color})]));
+  const builders=Array.from({length:24},()=>{
+    const shaft=new THREE.Mesh(model),head=new THREE.Mesh(tipModel),g=new THREE.Group();
+    g.add(shaft,head);moving.add(g);return{g,shaft,head};
+  });
+  const markerGeometry=new THREE.SphereGeometry(.055,12,8);
+  const marker=new THREE.Mesh(markerGeometry,mats.red);moving.add(marker);
+  let used=0,w=1,h=1;
+  function arrow(a,b,color,tip=true){
+    const diff=v(b).sub(v(a)),len=diff.length();
+    if(len<.018)return;
+    const obj=builders[used++],dir=diff.normalize();
+    const headLength=tip?Math.min(.18,len*.4):0,shaftLength=len-headLength*.8;
+    obj.g.visible=true;obj.shaft.material=mats[color];obj.head.material=mats[color];
+    obj.shaft.quaternion.setFromUnitVectors(unitY,dir);
+    obj.shaft.position.copy(v(a)).addScaledVector(dir,shaftLength/2);
+    obj.shaft.scale.set(color==='gray'?.55:1,shaftLength,color==='gray'?.55:1);
+    obj.head.visible=tip;obj.head.quaternion.copy(obj.shaft.quaternion);
+    obj.head.position.copy(v(b)).addScaledVector(dir,-headLength/2);
+    obj.head.scale.setScalar(headLength/.18);
+  }
+  function draw(t){
+    used=0;marker.visible=false;
+    const n=size(),{col,section,within,sections}=timing(t);
+    const atEnd=t>=n;
+    const aspect=w/h,range=Math.max(2.8,2.5/aspect);
+    camera.left=-range*aspect;camera.right=range*aspect;camera.top=range;camera.bottom=-range;
+    if(n===2){camera.position.set(1.17,1.3,9);camera.lookAt(1.17,1.3,0);}
+    else{camera.position.set(5.6,4.1,8.5);camera.lookAt(1,1.15,.72);}
+    camera.updateProjectionMatrix();
+    if(mode==='qr'){
+      axes.slice(0,n).forEach(q=>arrow(zero,scaled(q,1.18),'cyan'));
+      arrow(zero,A[col],'gray');
+      let end=zero;
+      for(let row=0;row<=section;row++){
+        const next=add(end,scaled(axes[row],coefficients[col][row]*(row===section?within:1)));
+        arrow(end,next,row===section?'yellow':'green');end=next;
+      }
+      arrow(zero,end,'red');
+      marker.visible=true;marker.position.copy(v(end));
+    }else{
+      axes.slice(0,col).forEach(q=>arrow(zero,q,'cyan'));
+      A.slice(0,n).forEach((a,j)=>{if(j!==col)arrow(zero,a,'gray');});
+      if(section===0)arrow(zero,A[col],'yellow');
+      else{
+        arrow(zero,A[col],'gray');
+        const residual=rests[col][col];
+        if(section===sections-1) {
+          const current=blend(residual,axes[col],within);
+          arrow(zero,current,within>.985||atEnd?'green':'red');
+        }
+        else{
+          const previous=rests[col][section-1],after=rests[col][section];
+          const current=blend(previous,after,within);
+          const removed=add(previous,scaled(after,-1));
+          arrow(zero,removed,'yellow');
+          arrow(current,previous,'yellow',false);
+          arrow(zero,current,'red');
+        }
+      }
+    }
+    for(let i=used;i<builders.length;i++)builders[i].g.visible=false;
+    webgl.render(scene,camera);
+  }
+  function resize(){
+    const rect=root.getBoundingClientRect();
+    w=Math.max(1,Math.round(rect.width));h=Math.max(1,Math.round(rect.height));
+    webgl.setSize(w,h,false);draw(shown);
+  }
+  new ResizeObserver(resize).observe(root);
+  return {draw,resize};
+}
+let view;
+function stop(){timestamp=null;el('play').textContent='전체 재생';}
+function update(){el('timeline').value=phase;view?.draw(shown);explain(shown);}
+function change(next){
+  mode=next;phase=shown=0;key='';stop();
+  for(const name of ['plane','space','qr'])el(name).setAttribute('aria-pressed',String(mode===name));
+  el('title').textContent=mode==='qr'?'QR 분해 · R의 숫자로 A의 열 다시 만들기':'그람–슈미트 · '+(mode==='plane'?'R²':'R³')+'에서 새 축 만들기';
+  el('legend').replaceChildren(...(mode==='qr'?
+    [['cyan','Q의 정규직교 축'],['yellow','현재 더하는 성분'],['green','이미 더한 성분'],['red','조립 중인 열']]:
+    [['cyan','완성된 직교 축'],['yellow','입력 열 또는 빼낼 성분'],['red','남은 벡터'],['green','정규화한 새 축']]).map(([color,label])=>{
+    const span=document.createElement('span');span.className=color;span.textContent=label;return span;
+  }));
+  el('columns').replaceChildren(...Array.from({length:size()},(_,j)=>{
+    const b=document.createElement('button');b.textContent=(j+1)+'열';b.dataset.col=j;
+    b.addEventListener('click',()=>{stop();phase=shown=j+.00001;update();});
+    return b;
+  }));
+  el('timeline').max=size();update();
+}
+for(const id of ['plane','space','qr']) el(id).addEventListener('click',()=>change(id));
+el('reset').addEventListener('click',()=>change(mode));
+el('timeline').addEventListener('input',()=>{stop();phase=Number(el('timeline').value);if(reduced){shown=phase;update();}});
+el('play').addEventListener('click',()=>{
+  if(timestamp!==null){stop();return;}
+  if(phase>=size()-.001){phase=shown=0;}
+  playFrom=phase;timestamp=performance.now();el('play').textContent='일시정지';
+});
+try{view=renderer();}catch(error){el('view').textContent='이 환경에서는 3D 장면을 그릴 수 없습니다. 단계별 수식과 행렬은 아래에서 볼 수 있습니다.';}
+change(mode);view?.resize();
+function tick(now){
+  if(timestamp!==null){
+    phase=Math.min(size(),playFrom+(now-timestamp)/3150);
+    if(phase===size())stop();
+  }
+  if(Math.abs(phase-shown)>.0001){
+    shown=reduced||Math.abs(phase-shown)<.004?phase:shown+(phase-shown)*.29;
+    update();
+  }
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
