@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>선형대수 · 시험 해설 그래픽</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<style>
+:root{color-scheme:dark;font-family:"Apple SD Gothic Neo",system-ui,sans-serif;background:#0E1117;color:#e8eef6}*{box-sizing:border-box}body{margin:0}main{max-width:960px;margin:auto;padding:clamp(10px,3vw,26px)}header,nav{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}small,label{color:#adc0d0}h1{font-size:clamp(18px,3vw,29px);margin:.3em 0 .55em}.stage{position:relative;border:1px solid #374654;border-radius:12px;overflow:hidden;background:#0e1117}canvas{display:block;width:100%;height:clamp(280px,54vh,470px);touch-action:pan-y}canvas.orbit{touch-action:none;cursor:grab}.panel,.formula{position:absolute;background:#131c27ed;border:1px solid #3b4a58;border-radius:8px;padding:6px 9px}.panel{right:8px;top:8px}.formula{bottom:8px;left:8px;max-width:96%;overflow:auto;font-size:clamp(12px,2vw,17px)}select,button{background:#192532;color:inherit;border:1px solid #425563;border-radius:6px;padding:6px 10px;font:inherit}button{cursor:pointer}button:disabled{opacity:.45}button:focus-visible,select:focus-visible{outline:2px solid #F4D03F}nav{margin:12px 0}p{line-height:1.55;margin:8px 0}#caption{font-size:17px}#status{font-size:14px;color:#adc0d0}
+</style><main><header><small id="edition"></small><label>문항 <select id="choice"></select></label></header><h1 id="title"></h1><section class="stage"><canvas id="plot" aria-label="문항의 단계별 좌표 그림"></canvas><div class="panel"><button id="zoomOut" aria-label="축소">−</button> <button id="zoomIn" aria-label="확대">＋</button> <button id="reset">시점 복원</button></div><div class="formula" id="formula"></div></section><nav><div><button id="prev">이전</button> <button id="play">▶ 재생</button> <button id="next">다음</button></div><span id="status"></span></nav><p id="caption" aria-live="polite"></p></main>
+<script defer src="https://cdn.jsdelivr.net/npm/three@0.159.0/build/three.min.js"></script><script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script><script>
+
+const O=[0,0,0], cyan='#58C4DD', gold='#F4D03F', green='#83C167', red='#FC6255';
+const arrow=(b,label,color=cyan,a=O)=>({type:'arrow',a,b,label,color});
+const line=(a,b,color=cyan)=>({type:'line',a,b,color});
+const dot=(b,label,color=gold)=>({type:'dot',b,label,color});
+const face=(points,color=cyan)=>({type:'face',points,color});
+const F=(caption,formula,...items)=>({caption,formula,items});
+const unit=face([[0,0],[1,0],[1,1],[0,1]]);
+const xy=face([[-2,-2,0],[3,-2,0],[3,3,0],[-2,3,0]]);
+const W=face([[2,-2,0],[2,0,-2],[-2,2,0],[-2,0,2]]);
+const xaxis=line([-3,0],[4,0]);
+const normalPlane=face([[-1,0,-1],[2,0,2],[2,2,2],[-1,2,-1]]);
+const diag=line([-2,-2],[3,3]);
+const scenes={
+c1:[2,F('두 축을 따라 걸으면 두 변이 직각을 이룬다.', 'u^Tv=0',arrow([2,0],'u'),arrow([0,1],'v',green),line([2,0],[2,1],green),arrow([2,1],'u+v',gold)),F('한 벡터가 원점이면 내적은 여전히 0이고 집합은 종속이다.', 'u^T0=0',arrow([2,0],'u'),dot([0,0],'v = 0',red))],
+c2:[3,F('두 직교 열이 만드는 평면을 먼저 잡는다.','Q=[e_1\\ e_2]',xy,arrow([1,0,0],'q₁'),arrow([0,1,0],'q₂',green)),F('평면의 법선은 사영하면 원점에 도달한다.','QQ^Te_3=0',xy,arrow([0,0,2],'법선',red),dot(O,'사영점'))],
+c3:[2,F('관측된 힘과 경사진 레일 방향을 표시한다.','u=(1,2)^T',line([-1,-2],[2,4]),arrow([4,1],'힘 f',gold)),F('평행 성분의 끝에서 수직 성분을 더하면 원래 힘이다.','f=p+(f-p)',line([-1,-2],[2,4]),arrow([4,1],'f',gold),arrow([1.2,2.4],'평행 성분',green),arrow([4,1],'수직 성분',red,[1.2,2.4]))],
+c4:[2,F('수선의 발과 다른 후보를 한 직각삼각형에 놓는다.','\\|b-w\\|^2=9+(2-s)^2',xaxis,dot([0,0],'w'),dot([2,0],'p',green),arrow([2,3],'b',red,[2,0]),line([0,0],[2,3],gold)),F('후보가 수선의 발에 오면 수평 변이 사라진다.','w=p\\quad\\Rightarrow\\quad\\|b-w\\|=3',xaxis,dot([2,0],'w = p',green),arrow([2,3],'b',red,[2,0]))],
+c5:[3,F('둘째 열에서 첫째 열 방향의 성분을 뺀다.','v_2=a_2-\\operatorname{proj}_{a_1}a_2',arrow([1,1,0],'a₁'),arrow([0,1,1],'a₂',gold),arrow([-.5,.5,1],'v₂',green)),F('두 열의 조합으로 예측한 뒤 관측까지 남은 화살표를 본다.','\\widehat b=a_1+2a_2',arrow([1,1,0],'a₁'),arrow([1,3,2],'예측',green,[1,1,0]),arrow([2,2,3],'관측 b',red,[1,3,2]))],
+c6:[2,F('출력은 모두 수평축 위에 있다.','Ax=(x_1+2x_2,0)^T',xaxis,arrow([1,0],'첫 열'),arrow([2,0],'둘째 열',green),dot([3,4],'b')),F('가능한 출력 중 가장 가까운 점에서도 수직 거리가 4만큼 남는다.','\\|r\\|=4',xaxis,arrow([3,0],'예측',green),arrow([3,4],'잔차',red,[3,0]))],
+c7:[3,F('원래 관측과 법선 방향의 차이를 분해한다.','b_0=p+r',W,arrow([1,-1,0],'p',green),arrow([2,0,1],'b₀',red,[1,-1,0])),F('법선 방향으로 측정을 이동시키면 수선의 발이 고정된다.','d=(1,1,1)^T',W,arrow([1,-1,0],'같은 예측',green),arrow([3,1,2],'새 관측',red,[1,-1,0])),F('평면 방향으로 이동하면 잔차가 평행이동한다.','d=(1,-1,0)^T',W,arrow([2,-2,0],'새 예측',green),arrow([3,-1,1],'새 관측',red,[2,-2,0]))],
+f1:[2,F('세 열 중 하나가 중복되어도 평면 전체를 덮을 수 있다.','a_1=a_3=(1,0)^T',unit,arrow([1,0],'a₁ = a₃'),arrow([0,1],'a₂',green)),F('세 번째 입력을 늘린 만큼 첫 번째 입력을 줄이면 출력이 그대로다.','A(1,0,-1)^T=0',arrow([1,0],'첫 열'),arrow([0,0],'합 = 0',red,[1,0]))],
+f2:[2,F('항등행렬 아래에서 단위정사각형의 상을 본다.','\\det I_2=1',unit),F('두 축이 동시에 2배가 되면 넓이는 4배가 된다.','\\det(2I_2)=4',face([[0,0],[2,0],[2,2],[0,2]],green),unit),F('가로로 늘이고 세로로 줄이면 넓이 1을 유지해도 고윳값이 달라진다.','B=\\operatorname{diag}(2,1/2)',unit,face([[0,0],[2,0],[2,.5],[0,.5]],gold))],
+f3:[2,F('t = 1에서 두 열은 서로 다른 방향이다.','a_2=(1,3)^T',arrow([1,2],'a₁'),arrow([1,3],'a₂',green)),F('t = 0에서 목표가 열 직선 위에 있으면 여러 입력이 가능하다.','s=6',line([-.5,-1],[3.5,7]),arrow([1,2],'중복 열'),dot([3,6],'b')),F('같은 열 직선 밖의 목표는 도달할 수 없다.','s=4',line([-.5,-1],[3.5,7]),dot([3,4],'b',red))],
+f4:[2,F('초기벡터를 두 고유방향으로 분리한다.','b=-2e_1+2(1,1)^T',arrow([-2,0],'−2e₁'),arrow([0,2],'b',green,[-2,0])),F('한 번 적용하면 첫 계수만 3배가 된다.','Mb=(-4,2)^T',arrow([-6,0],'−6e₁'),arrow([-4,2],'Mb',green,[-6,0]))],
+f5:[2,F('세 시각에 측정한 전압이다. 가로축은 시간, 세로축은 전압이다.','(t,v)=(-1,1),(0,1),(1,4)',dot([-1,1],'①'),dot([0,1],'②'),dot([1,4],'③')),F('세 수직 편차가 잔차다. 양수 둘과 음수 하나의 합이 0이다.','\\widehat v=2+1.5t',line([-1.25,.125],[1.25,3.875],green),arrow([-1,1],'+½',red,[-1,.5]),arrow([0,1],'−1',red,[0,2]),arrow([1,4],'+½',red,[1,3.5]))],
+f6:[2,F('주어진 행렬은 비스듬한 방향을 따라 수평축으로 보낸다.','He_2=(1,0)^T',xaxis,dot([0,1],'b'),arrow([1,0],'Hb',gold,[0,1])),F('같은 점에서 수직으로 내린 발과 비교한다.','\\operatorname{proj}_{x\\text{-axis}}e_2=0',xaxis,dot([0,1],'b'),arrow([1,0],'Hb',gold,[0,1]),arrow([0,0],'최단',green,[0,1]))],
+f7:[3,F('t가 0이 아니면 두 열이 x = z 평면을 생성한다.','t\\ne0',normalPlane,arrow([1,0,1],'a₁'),arrow([1,1,1],'a₂ (t=1)',green)),F('관측에서 평면에 수선을 내려 예측한다.','p=(1,1,1)^T',normalPlane,arrow([1,1,1],'p',green),arrow([2,1,0],'b',red,[1,1,1])),F('t = 0에서는 평면이 직선이 되어 둘째 좌표를 맞출 수 없다.','p=(1,0,1)^T',line([-1,0,-1],[2,0,2]),arrow([1,0,1],'p',green),arrow([2,1,0],'b',red,[1,0,1]))],
+a1:[2,F('원래 행렬의 출력은 수평축에 놓인다.','A=\\operatorname{diag}(1,0)',xaxis,arrow([1,0],'첫 열'),dot(O,'둘째 열')),F('행을 교환하면 같은 입력이 이제 수직축으로 출력된다.','B=EA',line([0,-2],[0,3]),arrow([0,1],'첫 열',green),dot(O,'둘째 열'))],
+a2:[2,F('두 독립인 열로 평면의 임의의 목표를 표현할 수 있다.','u=e_1,\\quad v=e_2',unit,arrow([1,0],'u'),arrow([0,1],'v',green),dot([2,1],'b')),F('예를 들어 세 번째 열이 u+v라면 같은 목표에 또 다른 입력이 생긴다.','2u+v=u+w',arrow([1,0],'u'),arrow([2,1],'u+w',gold,[1,0]),arrow([1,1],'w',green))],
+a3:[2,F('주어진 입력 기저와 그 합을 본다.','(1,1)+(1,-1)=(2,0)',arrow([1,1],'첫 입력'),arrow([1,-1],'둘째 입력',green),dot([2,0],'합')),F('두 출력의 합은 입력의 합이 어디로 가는지를 정한다.','T(2,0)=(2,4)',arrow([2,0],'첫 출력'),arrow([0,4],'둘째 출력',green),arrow([2,4],'합',gold))],
+a4:[3,F('첫째 소거가 우변에도 작용한다. 두 점은 각 단계의 우변이다.','R_2\\gets R_2-2R_1',dot([2,4,0],'b₁'),dot([1,4,5],'b₂',green),arrow([2,0,0],'①',gold,[2,4,0]),arrow([1,2,5],'②',red,[1,4,5])),F('둘째 소거까지 마친 좌표가 전진대입으로 얻는 y다.','R_3\\gets R_3-2R_2',dot([2,0,0],'y₁'),arrow([1,2,1],'y₂',green,[1,2,5]))],
+a5:[2,F('두 열의 순서를 따라 평행사변형의 부호 있는 넓이를 읽는다.','\\det[u,v]=-3',face([[0,0],[1,2],[3,3],[2,1]]),arrow([1,2],'u'),arrow([2,1],'v',green)),F('첫 열을 b로 대치하면 v 방향 성분은 넓이에 기여하지 않는다.','\\det[b,v]=2\\det[u,v]',face([[0,0],[4,5],[6,6],[2,1]],gold),arrow([4,5],'b',gold),arrow([2,1],'v',green))],
+a6:[2,F('고윳값 2에 대응하는 xy평면에서 s = 0의 작용을 본다.','B_0 e_2=2e_2',arrow([2,0],'2e₁'),arrow([0,2],'2e₂',green)),F('s = 1이면 둘째 축이 기울어져 고유방향 하나를 잃는다. z축은 계속 고유방향이다.','B_1e_2=(1,2,0)^T',arrow([2,0],'2e₁'),arrow([1,2],'둘째 열',gold),line([0,0],[0,2],green))],
+a7:[2,F('초기벡터를 두 수직인 고유방향 성분으로 나눈다.','x_0=(2,2)^T+(1,-1)^T',diag,arrow([2,2],'사영점',green),arrow([3,1],'x₀',gold,[2,2])),F('정규화한 두 번째 반복에서는 수직 성분 길이가 처음의 1/4이다.','2^{-2}A^2x_0=(2.25,1.75)^T',diag,arrow([2,2],'사영점',green),arrow([2.25,1.75],'두 번째 반복',gold,[2,2])),F('극한에서 수직 성분이 사라진다.','\\lim 2^{-k}A^kx_0=(2,2)^T',diag,arrow([2,2],'극한',green))],
+a8:[3,F('u를 먼저 취하면 표준 정규직교축이 나온다.','Q_A=[e_1\\ e_2]',xy,arrow([1,0,0],'q₁'),arrow([0,1,0],'q₂',green)),F('v를 먼저 취하면 같은 평면 안에서 축이 바뀐다.','Q_C^TQ_C=I',xy,arrow([Math.SQRT1_2,Math.SQRT1_2,0],'q₁'),arrow([Math.SQRT1_2,-Math.SQRT1_2,0],'q₂',green)),F('어느 축 쌍을 쓰더라도 평면 위의 수선의 발은 같다.','Q_AQ_A^Tb=Q_CQ_C^Tb',xy,dot([1,2,0],'예측',green),arrow([1,2,2],'b',red,[1,2,0]))],
+a9:[3,F('세 전위차의 합은 항상 0이다. 관측은 이 평면 밖에 있다.','b=(2,2,-1)^T',W,dot([2,2,-1],'관측')),F('측정값에서 법선 방향의 공통 오차를 빼면 물리적으로 가능한 전위차가 남는다.','r=(1,1,1)^T',W,arrow([1,1,-2],'예측',green),arrow([2,2,-1],'관측',red,[1,1,-2]))],
+a10:[2,F('a = 3에서 수직축 방향을 버리면 b = e₂가 원점으로 간다.','P(x,y)^T=(x,x)^T',diag,dot([0,1],'b'),arrow(O,'Pb',red,[0,1])),F('모든 입력에서 최단거리를 얻으려면 대각선에 수직인 방향을 버려야 한다.','P_{\\perp}e_2=(1/2,1/2)^T',diag,dot([0,1],'b'),arrow([.5,.5],'수선의 발',green,[0,1]),line([0,1],O,red))]
+};
+const titles={"c1":"T/F · 직교성의 세 조건","c2":"ㄱ·ㄴ·ㄷ · 직사각형 정규직교 행렬","c3":"주관식 · 경사면에 가한 힘","c4":"논술 · 가장 가까운 점이 하나인 이유","c5":"주관식 · 두 센서 방향을 QR로 읽기","c6":"ㄱ·ㄴ·ㄷ · 같은 예측을 만드는 입력","c7":"HL 논술 · 측정값이 움직이면 무엇이 바뀌나?","f1":"T/F · 피벗에서 읽을 수 있는 것","f2":"ㄱ·ㄴ·ㄷ · 행렬식 함정","f3":"주관식 · 센서 하나가 중복되는 순간","f4":"주관식 · 좌표를 바꿔 긴 시간 뒤를 읽기","f5":"주관식 · 세 번 측정한 전압으로 직선 맞추기","f6":"ㄱ·ㄴ·ㄷ · 사영은 언제 직교사영인가?","f7":"HL 논술 · 작은 매개변수와 큰 입력","a1":"T/F · 소거 후에도 보존되는 공간","a2":"ㄱ·ㄴ·ㄷ · 세 벡터로 평면을 덮기","a3":"주관식 · 두 화살표에서 표준행렬 복원","a4":"주관식 · 한 번의 LU로 두 우변 처리","a5":"주관식 · 부호 있는 넓이와 크라메르 공식","a6":"ㄱ·ㄴ·ㄷ · 블록 사이 결합과 중복도","a7":"논술 · 고유좌표에서 반복 변환 읽기","a8":"주관식 · 열의 순서를 바꾼 QR","a9":"응용 논술 · 세 전위차 측정의 불일치","a10":"HL 종합논술 · 사영이 되려면 어느 방향을 버려야 하나?"};
+
+const names={c:'6장 단원평가',f:'기말 대비 모의고사',a:'전범위 종합평가'};
+const el=id=>document.getElementById(id);
+const canvas=el('plot'), ctx=canvas.getContext('2d');
+const params=new URLSearchParams(location.search);
+let key=Object.hasOwn(scenes,params.get('q'))?params.get('q'):'c1';
+let step=0,zoom=1,yaw=.82,pitch=.46,drag=null,playing=false,started=0,raf=0;
+const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function selectQuestion(value){
+  key=value;step=0;playing=false;zoom=1;yaw=.82;pitch=.46;
+  el('choice').value=key;el('title').textContent=titles[key];el('edition').textContent=names[key[0]]+' · '+key.slice(1)+'번';
+  canvas.classList.toggle('orbit',scenes[key][0]===3);
+  refresh();
+}
+function refresh(){
+  const frames=scenes[key].slice(1), current=frames[step];
+  el('caption').textContent=current.caption;
+  el('status').textContent=(step+1)+' / '+frames.length+' 단계'+(scenes[key][0]===3?' · 드래그로 회전':'');
+  el('formula').textContent=current.formula;
+  if(window.katex)katex.render(current.formula,el('formula'),{throwOnError:false});
+  el('prev').disabled=step===0;el('next').disabled=step===frames.length-1;
+  el('play').textContent=playing?'Ⅱ 멈춤':(step===frames.length-1?'↻ 다시 재생':'▶ 재생');
+  started=performance.now();schedule();
+}
+function schedule(){cancelAnimationFrame(raf);raf=requestAnimationFrame(tick)}
+function tick(now){
+  const elapsed=now-started, progress=reduced?1:Math.min(1,elapsed/630);
+  paint(progress*progress*(3-2*progress));
+  if(playing&&elapsed>3200){
+    if(step+2<scenes[key].length){step++;refresh();return}
+    playing=false;el('play').textContent='↻ 다시 재생';
+  }
+  if(progress<1||playing)raf=requestAnimationFrame(tick);
+}
+function paint(progress){
+  const w=canvas.clientWidth,h=canvas.clientHeight,dpr=Math.min(2,devicePixelRatio||1);
+  if(!w||!h)return;
+  if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr)}
+  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
+  const [dim,...frames]=scenes[key];
+  // Orthographic camera; the trigonometric projection also works with no network.
+  let camera;
+  if(dim===3&&window.THREE){
+    camera=new THREE.OrthographicCamera(-1,1,1,-1,.01,100);
+    camera.up.set(0,0,1);camera.position.set(20*Math.sin(yaw)*Math.cos(pitch),-20*Math.cos(yaw)*Math.cos(pitch),20*Math.sin(pitch));camera.lookAt(0,0,0);camera.updateMatrixWorld();
+  }
+  function view(p){
+    const [x,y,z=0]=p;if(dim===2)return [x,y];
+    if(camera){const v=new THREE.Vector3(x,y,z).applyMatrix4(camera.matrixWorldInverse);return [v.x,v.y]}
+    return [x*Math.cos(yaw)+y*Math.sin(yaw),(-x*Math.sin(yaw)+y*Math.cos(yaw))*Math.sin(pitch)+z*Math.cos(pitch)]
+  }
+  const points=[O,...frames.flatMap(f=>f.items.flatMap(v=>v.points||[v.a,v.b].filter(Boolean)))];
+  const views=points.map(view),xs=views.map(v=>v[0]),ys=views.map(v=>v[1]);
+  const left=Math.min(-.75,...xs),right=Math.max(.75,...xs),low=Math.min(-.75,...ys),high=Math.max(.75,...ys);
+  const scale=zoom*Math.min((w-85)/(right-left),(h-113)/(high-low));
+  const ox=w/2-(left+right)*scale/2,oy=h/2+(low+high)*scale/2;
+  const project=p=>{const [x,y]=view(p);return [ox+x*scale,oy-y*scale]};
+  function stroke(a,b,c,width=1){ctx.strokeStyle=c;ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.stroke()}
+  const limit=Math.ceil(Math.min(80,Math.max(w,h)/scale+Math.max(...points.map(p=>Math.max(...p.map(Math.abs))))));
+  const stride=scale<20?2:1;
+  for(let i=-limit;i<=limit;i+=stride){
+    stroke(project([i,-limit,0]),project([i,limit,0]),'#28333e');
+    stroke(project([-limit,i,0]),project([limit,i,0]),'#28333e');
+  }
+  for(let i=0;i<dim;i++){const p=[0,0,0],n=[0,0,0];p[i]=limit;n[i]=-limit;stroke(project(n),project(p),'#566473')}
+  ctx.font='12px system-ui';ctx.fillStyle='#9cabb8';
+  if(dim===2){const clamp=(x,min,max)=>Math.min(max,Math.max(min,x));ctx.fillText(key==='f5'?'시간 t':'x',w-38,clamp(oy-5,65,h-30));ctx.fillText(key==='f5'?'전압 v':'y',clamp(ox+5,5,w-65),24)}
+  else {const x0=38,y0=45;for(let i=0;i<3;i++){const p=[0,0,0];p[i]=1;const v=view(p);const b=[x0+18*v[0],y0-18*v[1]];stroke([x0,y0],b,'#899bac');ctx.fillText('xyz'[i],b[0]-3,b[1]-3)}}
+  const occupied=[];
+  function label(p,str,color){
+    if(!str)return;ctx.font='bold 13px system-ui';const tw=ctx.measureText(str).width;
+    const options=[[7,-7],[7,17],[-tw-7,-7],[-tw-7,17],[7,-24]];
+    let box;for(const [dx,dy] of options){const x=Math.max(3,Math.min(w-tw-3,p[0]+dx)),y=Math.max(16,Math.min(h-12,p[1]+dy));box={x,y};if(!occupied.some(r=>x<r.x+r.w+3&&x+tw+3>r.x&&Math.abs(y-r.y)<16))break}
+    ctx.strokeStyle='#0e1117';ctx.lineWidth=4;ctx.strokeText(str,box.x,box.y);ctx.fillStyle=color;ctx.fillText(str,box.x,box.y);occupied.push({...box,w:tw})
+  }
+  const items=frames[step].items;
+  for(const v of items){
+    if(v.type==='face'){ctx.beginPath();v.points.map(project).forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.closePath();ctx.fillStyle=v.color+'26';ctx.fill();ctx.strokeStyle=v.color+'99';ctx.lineWidth=1.5;ctx.stroke();continue}
+    const end=project(v.b);
+    if(v.type==='dot'){ctx.fillStyle=v.color;ctx.beginPath();ctx.arc(...end,4.5,0,Math.PI*2);ctx.fill();label(end,v.label,v.color);continue}
+    const a=project(v.a), b=v.type==='arrow'?a.map((x,i)=>x+(end[i]-x)*progress):end;
+    stroke(a,b,v.color,v.type==='arrow'?3:1.6);
+    if(v.type==='arrow'){const ang=Math.atan2(b[1]-a[1],b[0]-a[0]);const len=Math.min(10,Math.hypot(b[0]-a[0],b[1]-a[1])*.45);ctx.beginPath();ctx.moveTo(...b);for(const side of [-1,1])ctx.lineTo(b[0]-len*Math.cos(ang+side*.45),b[1]-len*Math.sin(ang+side*.45));ctx.closePath();ctx.fillStyle=v.color;ctx.fill();if(progress>.75)label(b,v.label,v.color)}
+  }
+}
+for(const group of ['c','f','a']){
+  const opt=document.createElement('optgroup');opt.label=names[group];el('choice').append(opt);
+  for(const id of Object.keys(titles).filter(k=>k[0]===group)){const option=document.createElement('option');option.value=id;option.textContent=id.slice(1)+' · '+titles[id].split(' · ').at(-1);opt.append(option)}
+}
+el('choice').onchange=e=>{const u=new URL(location.href);u.searchParams.set('q',e.target.value);history.replaceState(null,'',u);selectQuestion(e.target.value)};
+el('prev').onclick=()=>{playing=false;step--;refresh()};el('next').onclick=()=>{playing=false;step++;refresh()};
+el('play').onclick=()=>{if(!playing&&step===scenes[key].length-2)step=0;playing=!playing;refresh()};
+el('zoomIn').onclick=()=>{zoom=Math.min(3,zoom*1.2);schedule()};el('zoomOut').onclick=()=>{zoom=Math.max(.45,zoom/1.2);schedule()};
+el('reset').onclick=()=>{zoom=1;yaw=.82;pitch=.46;schedule()};
+canvas.onpointerdown=e=>{if(scenes[key][0]!==3)return;drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId)};
+canvas.onpointermove=e=>{if(!drag)return;yaw-=(e.clientX-drag[0])*.01;pitch=Math.max(-1.3,Math.min(1.3,pitch+(e.clientY-drag[1])*.01));drag=[e.clientX,e.clientY];schedule()};
+canvas.onpointerup=canvas.onpointercancel=()=>{drag=null};
+new ResizeObserver(schedule).observe(canvas);selectQuestion(key);
+document.addEventListener('DOMContentLoaded',refresh);
+</script></html>
