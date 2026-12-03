@@ -168,7 +168,15 @@ function createGraphics() {
     const len = dir.length();
     if (len <= .015) return;
     const tip = Math.min(.17,len*.37);
-    frame.add(new THREE.ArrowHelper(dir.normalize(),a,len,color,tip,tip*.72));
+    const direction = dir.normalize();
+    const arrowhead = new THREE.ArrowHelper(direction,a,len,color,tip,tip*.72);
+    arrowhead.line.visible = false;
+    frame.add(arrowhead);
+    const shaftLength = len-tip*.8;
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(.013,.013,shaftLength,8),new THREE.MeshBasicMaterial({color}));
+    shaft.quaternion.setFromUnitVectors(v(0,1,0),direction);
+    shaft.position.copy(a).addScaledVector(direction,shaftLength/2);
+    frame.add(shaft);
   }
 
   function dot(p,color,size=.055) {
@@ -190,7 +198,7 @@ function createGraphics() {
 
   function approx(t) {
     const h=v(-.65,.035,.25), y=h.clone().add(v(0,1.65,0));
-    const step=v(.87,0,.493).normalize();
+    const step=v(.96,0,-.28).normalize();
     const w=h.clone().addScaledVector(step,2.4*(1-t));
     arrow(h,y,colors.blue);
     arrow(h,w,colors.yellow);
