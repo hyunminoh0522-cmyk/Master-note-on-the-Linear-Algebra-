@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lay §5.2 · 특성방정식과 중복도</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg:#0e1117; --panel:#151b24; --edge:#303a49; --text:#edf3fb;
+  --muted:#aebbd0; --cyan:#58c4dd; --yellow:#f4d03f; --green:#83c167; --red:#fc6255;
+}
+* { box-sizing:border-box }
+[hidden] { display:none!important }
+body { margin:0; background:var(--bg); color:var(--text); font:14px/1.5 Inter,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif }
+main { max-width:1140px; padding:clamp(12px,2.6vw,28px); margin:auto }
+h1 { font-size:clamp(23px,4vw,34px); line-height:1.13; letter-spacing:-.045em; margin:0 0 12px }
+h2 { font-size:15px; margin:0 }
+p { margin:0 }
+.modes, .legend { display:flex; flex-wrap:wrap; gap:7px }
+button { font:inherit; color:var(--text); background:var(--panel); border:1px solid var(--edge); border-radius:8px; padding:7px 10px; cursor:pointer }
+button[aria-pressed="true"] { border-color:var(--cyan); background:#15313b; color:#a3e4f0 }
+:focus-visible { outline:2px solid var(--cyan); outline-offset:3px }
+.facts { display:flex; flex-wrap:wrap; align-items:center; gap:6px 18px; margin:11px 0; padding:7px 10px; background:var(--panel); border:1px solid var(--edge); border-radius:8px }
+.matrix-label { display:flex; align-items:center; gap:6px; font-family:"STIX Two Text",Georgia,serif; font-size:17px }
+.matrix { display:inline-grid; grid-template-columns:repeat(2,minmax(19px, max-content)); gap:0 10px; line-height:1.08; text-align:right; padding:2px 7px; border-inline:1px solid currentColor; border-radius:3px }
+.multiplicity { font-size:13px; color:var(--muted) }
+#roots { font-family:"STIX Two Text",Georgia,serif; font-size:17px }
+.charts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px }
+.chart { min-width:0; padding:10px 10px 8px; border:1px solid var(--edge); border-radius:10px; background:var(--panel) }
+.chart-head { display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:2px 8px; min-height:25px }
+.hint { color:var(--muted); font-size:12px }
+canvas { display:block; width:100%; height:clamp(150px,25vw,237px) }
+.legend { min-height:22px; gap:4px 14px; font-size:12px; color:var(--muted) }
+.swatch { display:inline-block; width:14px; height:0; border-top:2px solid var(--series); vertical-align:middle; margin-right:5px }
+.swatch.dashed { border-top-style:dashed }
+.controls { display:grid; gap:8px; margin-top:11px }
+.control { display:grid; grid-template-columns:minmax(9ch,auto) minmax(70px,1fr) auto; align-items:center; gap:9px }
+input[type="range"] { width:100%; accent-color:var(--cyan); margin:0 }
+output { font-variant-numeric:tabular-nums; color:var(--muted) }
+.time { display:flex; align-items:center; gap:9px }
+.time .control { flex:1 }
+.time button { padding:4px 9px }
+.detail { margin-top:10px; font-size:13px; color:var(--muted) }
+@media(max-width:470px) {
+  main { padding:10px }
+  .charts { grid-template-columns:1fr }
+  .chart { padding:8px }
+  .modes { gap:5px }
+  .modes button { padding:6px 7px; font-size:12px }
+  canvas { height:147px }
+}
+@media(prefers-reduced-motion:reduce) { * { scroll-behavior:auto } }
+</style>
+</head>
+<body>
+<main>
+  <h1>특성방정식과 중복도</h1>
+  <nav class="modes" aria-label="행렬 유형">
+    <button type="button" data-mode="split" aria-pressed="true">서로 다른 두 실근</button>
+    <button type="button" data-mode="plane" aria-pressed="false">중근 · 고유공간 2차원</button>
+    <button type="button" data-mode="line" aria-pressed="false">중근 · 고유공간 1차원</button>
+  </nav>
+  <div class="facts">
+    <div class="matrix-label"><span>A =</span><span class="matrix" id="matrix"></span></div>
+    <div id="roots"></div>
+    <div class="multiplicity" id="multiplicity"></div>
+  </div>
+  <div class="charts">
+    <section class="chart">
+      <div class="chart-head"><h2>특성다항식</h2><span id="polynomial" class="hint"></span></div>
+      <canvas id="poly-chart" role="img" aria-label="특성다항식 곡선과 실수근"></canvas>
+      <div class="legend"><span><i class="swatch" style="--series:var(--cyan)"></i>p(s)</span><span><i class="swatch" style="--series:var(--yellow)"></i>p(s) = 0인 근</span></div>
+    </section>
+    <section class="chart">
+      <div class="chart-head"><h2>연속시간 자연응답</h2><span class="hint">초기 상태 (0, 1)</span></div>
+      <canvas id="response-chart" role="img" aria-label="같은 초기 상태에서 두 상태변수의 시간응답"></canvas>
+      <div class="legend"><span><i class="swatch" style="--series:var(--green)"></i><span id="legend-x1">x₁(t)</span></span><span><i class="swatch dashed" style="--series:var(--red)"></i><span id="legend-x2">x₂(t)</span></span></div>
+    </section>
+  </div>
+  <section class="controls" aria-label="그래프 조절">
+    <label class="control" id="gap-row"><span>반쪽 근 간격 δ</span><input type="range" id="gap" min="0.05" max="0.85" step="0.05" value="0.45"><output id="gap-value" for="gap">0.45</output></label>
+    <div class="time">
+      <button type="button" id="play">재생</button>
+      <label class="control"><span>시간 t</span><input type="range" id="time" min="0" max="6" step="0.01" value="1"><output id="time-value" for="time">1.00</output></label>
+    </div>
+  </section>
+  <p class="detail" id="detail"></p>
+</main>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const buttons = [...document.querySelectorAll('[data-mode]')];
+const gap = byId('gap');
+const time = byId('time');
+const play = byId('play');
+const palette = {grid:'#344052', axis:'#64738a', label:'#b5c0d0', cyan:'#58c4dd', yellow:'#f4d03f', green:'#83c167', red:'#fc6255'};
+const format = number => String(Number(number.toFixed(2))).replace('-', '−');
+const descriptions = {
+  split:'두 근에서 곡선이 0축을 가로질러요. 근 간격을 줄이면 두 교점이 가까워지고, 서로 다른 두 감쇠율도 가까워져요.',
+  plane:'특성다항식은 −1에서 0축에 닿아요. 고유공간이 평면 전체라 두 상태가 따로 감쇠해요.',
+  line:'특성다항식은 2차원 고유공간인 경우와 같아요. 둘째 상태가 첫째 상태의 변화율에 더해져 x₁에 te⁻ᵗ 항이 생겨요.'
+};
+let mode = 'split';
+let frame = 0;
+function state() {
+  const delta = mode === 'split' ? gap.valueAsNumber : 0;
+  const slope = mode === 'plane' ? 0 : 1;
+  return {delta, slope, roots:delta ? [-1-delta,-1+delta] : [-1]};
+}
+function response(t, {delta, slope}) {
+  const x2 = Math.exp((-1-delta)*t);
+  if (!slope) return [0,x2];
+  const x1 = delta ? Math.exp(-t)*Math.sinh(delta*t)/delta : t*x2;
+  return [x1,x2];
+}
+function configureCanvas(canvas, [xMin,xMax,yMin,yMax]) {
+  const {width,height} = canvas.getBoundingClientRect();
+  if (!width || !height) return null;
+  const dpr = Math.min(window.devicePixelRatio||1, 2);
+  const size = [Math.round(width*dpr), Math.round(height*dpr)];
+  if (canvas.width !== size[0]) canvas.width = size[0];
+  if (canvas.height !== size[1]) canvas.height = size[1];
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,width,height);
+  const box = {left:34,right:width-12,top:10,bottom:height-24};
+  const x = coordinate => box.left+(coordinate-xMin)/(xMax-xMin)*(box.right-box.left);
+  const y = coordinate => box.bottom-(coordinate-yMin)/(yMax-yMin)*(box.bottom-box.top);
+  return {ctx,box,x,y,xMin,xMax};
+}
+function segment({ctx}, x1,y1,x2,y2,color) {
+  ctx.strokeStyle=color;
+  ctx.lineWidth=1;
+  ctx.beginPath();
+  ctx.moveTo(x1,y1);
+  ctx.lineTo(x2,y2);
+  ctx.stroke();
+}
+function grid(chart, xTicks, yTicks, axisLabel) {
+  const {ctx,box,x,y}=chart;
+  ctx.font='11px system-ui,sans-serif';
+  ctx.fillStyle=palette.label;
+  ctx.textAlign='center';
+  for (const tick of xTicks) {
+    segment(chart,x(tick),box.top,x(tick),box.bottom,tick===0?palette.axis:palette.grid);
+    ctx.fillText(format(tick),x(tick),box.bottom+16);
+  }
+  ctx.textAlign='right';
+  for (const tick of yTicks) {
+    segment(chart,box.left,y(tick),box.right,y(tick),tick===0?palette.axis:palette.grid);
+    ctx.fillText(format(tick),box.left-5,y(tick)+4);
+  }
+  ctx.fillText(axisLabel,box.right+12,box.bottom+16);
+}
+function plot(chart, formula, color, dashed=false) {
+  const {ctx,box,x,y,xMin,xMax}=chart;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(box.left,box.top,box.right-box.left,box.bottom-box.top);
+  ctx.clip();
+  ctx.beginPath();
+  for (let i=0;i<=240;i++) {
+    const coordinate=xMin+(xMax-xMin)*i/240;
+    if (i===0) ctx.moveTo(x(coordinate),y(formula(coordinate)));
+    else ctx.lineTo(x(coordinate),y(formula(coordinate)));
+  }
+  ctx.strokeStyle=color;
+  ctx.lineWidth=2.2;
+  if (dashed) ctx.setLineDash([5,4]);
+  ctx.stroke();
+  ctx.restore();
+}
+function point({ctx,x,y}, a,b,color,r=4) {
+  ctx.fillStyle=color;
+  ctx.beginPath();
+  ctx.arc(x(a),y(b),r,0,Math.PI*2);
+  ctx.fill();
+}
+function drawPolynomial(current) {
+  const chart=configureCanvas(byId('poly-chart'),[-2.55,.55,-.83,2.55]);
+  if (!chart) return;
+  grid(chart,[-2,-1,0],[-.5,0,1,2],'s');
+  plot(chart,s=>(s+1)**2-current.delta**2,palette.cyan);
+  for(const root of current.roots) point(chart,root,0,palette.yellow,current.delta?4:5);
+}
+function drawResponse(current,t) {
+  const chart=configureCanvas(byId('response-chart'),[0,6,-.12,1.1]);
+  if (!chart) return;
+  grid(chart,[0,1,2,3,4,5,6],[0,.5,1],'t');
+  plot(chart,value=>response(value,current)[0],palette.green);
+  plot(chart,value=>response(value,current)[1],palette.red,true);
+  const {box,x}=chart;
+  segment(chart,x(t),box.top,x(t),box.bottom,palette.axis);
+  const [x1,x2]=response(t,current);
+  point(chart,t,x1,palette.green);
+  point(chart,t,x2,palette.red);
+}
+function updateTime() {
+  const t=time.valueAsNumber;
+  const curr=state();
+  const [x1,x2]=response(t,curr);
+  byId('time-value').value=t.toFixed(2);
+  byId('legend-x1').textContent='x₁(t) = '+format(x1);
+  byId('legend-x2').textContent='x₂(t) = '+format(x2);
+  byId('response-chart').setAttribute('aria-label','시간 '+t.toFixed(2)+'에서 첫째 상태 '+format(x1)+', 둘째 상태 '+format(x2));
+  drawResponse(curr,t);
+}
+function render() {
+  const curr=state();
+  const {delta,slope,roots}=curr;
+  for (const button of buttons) button.setAttribute('aria-pressed',String(button.dataset.mode===mode));
+  byId('gap-row').hidden=mode!=='split';
+  byId('gap-value').value=format(delta);
+  byId('matrix').replaceChildren(...[-1+delta,slope,0,-1-delta].map(val=>{
+    const cell=document.createElement('span');
+    cell.textContent=format(val);
+    return cell;
+  }));
+  byId('roots').textContent='s = '+roots.map(format).join(', ');
+  byId('multiplicity').textContent=delta?'각 근 · 대수적 1 · 기하적 1':'중근 · 대수적 2 · 기하적 '+(slope?1:2);
+  byId('polynomial').textContent=delta?'p(s) = (s + 1)² − δ²':'p(s) = (s + 1)²';
+  byId('detail').textContent=descriptions[mode];
+  byId('poly-chart').setAttribute('aria-label',delta?'서로 다른 두 실수근 '+roots.map(format).join(', '):'−1에서 0축에 닿는 2중근');
+  drawPolynomial(curr);
+  updateTime();
+}
+function stop() {
+  cancelAnimationFrame(frame);
+  frame=0;
+  play.textContent='재생';
+}
+function start() {
+  if (frame) { stop(); return; }
+  if (time.valueAsNumber>=6) time.value='0';
+  const from=time.valueAsNumber;
+  let began;
+  function animate(now) {
+    began ??= now;
+    time.value=String(Math.min(6,from+(now-began)/850));
+    updateTime();
+    if(time.valueAsNumber>=6) stop();
+    else frame=requestAnimationFrame(animate);
+  }
+  play.textContent='일시정지';
+  frame=requestAnimationFrame(animate);
+}
+for (const button of buttons) button.addEventListener('click',()=>{
+  stop();
+  mode=button.dataset.mode;
+  render();
+});
+gap.addEventListener('input',render);
+time.addEventListener('input',()=>{stop();updateTime();});
+play.addEventListener('click',start);
+const observer=new ResizeObserver(render);
+observer.observe(byId('poly-chart'));
+observer.observe(byId('response-chart'));
+render();
+</script>
+</body>
+</html>
