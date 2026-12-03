@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>5.HL · 중근과 조르당 사슬</title>
+<style>
+:root{color-scheme:dark;--bg:#0e1117;--surface:#151c26;--border:#303c4a;--text:#eef3fa;--muted:#b1bdd0;--cyan:#58c4dd;--yellow:#f4d03f;--green:#83c167;--red:#fc6255}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.42 Inter,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif}
+main{max-width:1120px;margin:auto;padding:clamp(10px,2.4vw,26px)}
+h1,h2,p{margin:0}
+h1{font-size:clamp(23px,4vw,34px);line-height:1.15;letter-spacing:-.04em;margin-bottom:9px}
+h2{font-size:14px}
+.bar{display:flex;align-items:center;gap:5px 8px;flex-wrap:wrap}
+.bar+.bar{margin-top:5px}
+button{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:7px;padding:5px 8px;cursor:pointer}
+button[aria-pressed=true]{border-color:var(--cyan);color:var(--cyan);background:#17313a}
+button:disabled{opacity:.47;cursor:default}
+:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+label{display:flex;align-items:center;gap:5px;color:var(--muted)}
+input[type=range]{accent-color:var(--cyan);width:clamp(90px,23vw,240px);margin:0}
+output{color:var(--cyan);font-variant-numeric:tabular-nums;min-width:4ch}
+.plots{display:grid;grid-template-columns:1fr 1.12fr;gap:7px;margin-top:8px}
+.plot{min-width:0;border:1px solid var(--border);border-radius:9px;background:var(--surface);padding:7px}
+.plot header{display:flex;align-items:baseline;gap:2px 6px;flex-wrap:wrap;justify-content:space-between}
+.plot header span{font-size:11px;color:var(--muted)}
+canvas{display:block;width:100%;height:clamp(106px,23vw,222px)}
+.legend{display:flex;flex-wrap:wrap;gap:3px 9px;color:var(--muted);font-size:11px}
+.legend i{display:inline-block;vertical-align:middle;width:12px;margin-right:4px;border-top:2px solid var(--series)}
+.legend i.dashed{border-top-style:dashed}
+.readout{color:var(--muted);font-size:12px;margin-top:4px;min-height:2.8em}
+.chain-panel{margin-top:8px;padding:7px;border:1px solid var(--border);border-radius:9px;background:var(--surface)}
+.chain-head{display:flex;gap:3px 8px;align-items:baseline;justify-content:space-between;flex-wrap:wrap}
+#rule{font-size:12px;color:var(--green)}
+#chain{display:grid;grid-template-columns:repeat(var(--slots),minmax(41px,1fr));gap:11px;margin:7px 0 4px;overflow-x:auto;padding:1px 1px 4px}
+.slot{position:relative;display:block;min-width:0;padding:4px 2px;text-align:center;line-height:1.34;font-variant-numeric:tabular-nums}
+.slot strong,.slot output{display:block;overflow:hidden;text-overflow:ellipsis}
+.slot output{font-size:11px;min-width:0;color:var(--muted)}
+.slot::after{content:'›';position:absolute;right:-10px;top:26%;color:var(--green);font-size:14px}
+.slot:last-child::after{display:none}
+#chain[data-connected=false] .slot::after{color:var(--border);content:'·'}
+#guide{font-size:12px;color:var(--muted)}
+@media(max-width:510px){main{padding:8px}.plots{gap:4px}.plot{padding:5px}.plot header{align-items:start}.plot h2{font-size:12px}.bar button{font-size:12px}#chain{gap:8px;grid-template-columns:repeat(var(--slots),minmax(31px,1fr))}.slot::after{right:-8px}}
+</style>
+</head>
+<body>
+<main>
+<h1>중근과 조르당 사슬</h1>
+<div class="bar" aria-label="행렬 설정">
+  <button type="button" id="two" aria-pressed="true">2×2</button><button type="button" id="nine" aria-pressed="false">9×9</button>
+  <label for="gap">근의 퍼짐 δ <input id="gap" type="range" min="0" max="0.75" step="0.01" value="0.55"><output for="gap" id="gap-value">0.55</output></label>
+  <button type="button" id="merge">근 합치기</button>
+  <button type="button" id="coupling" aria-pressed="true">결합 1</button>
+</div>
+<div class="bar" aria-label="시간응답 설정">
+  <button type="button" id="play">시간 재생</button>
+  <label for="time">시간 <input id="time" type="range" min="0" max="12" step="0.01" value="2"><output for="time" id="time-value">2</output></label>
+  <button type="button" id="strip" aria-pressed="false">공통 감쇠 떼기</button>
+</div>
+<div class="plots">
+  <section class="plot">
+    <header><h2>특성근</h2><span id="poly"></span></header>
+    <canvas id="roots" role="img" aria-label="특성근이 한 점으로 합쳐지는 위치"></canvas>
+    <p id="multiplicity" class="readout"></p>
+  </section>
+  <section class="plot">
+    <header><h2 id="response-title">시간응답</h2><span id="initial"></span></header>
+    <canvas id="response" role="img" aria-label="선택한 칸과 그 칸으로 값을 보내는 칸의 시간응답"></canvas>
+    <div class="legend"><span><i style="--series:var(--cyan)"></i><span id="selected-value"></span></span><span id="upstream-legend"><i class="dashed" style="--series:var(--yellow)"></i><span id="upstream-value"></span></span></div>
+  </section>
+</div>
+<section class="chain-panel">
+  <div class="chain-head"><h2>마지막 칸에서 첫째 칸으로</h2><span id="rule"></span></div>
+  <div id="chain" aria-label="선택할 수 있는 사슬의 좌표"></div>
+  <p id="guide"></p>
+</section>
+</main>
+<script>
+'use strict';
+const el=id=>document.getElementById(id);
+const gap=el('gap'), time=el('time'), query=new URLSearchParams(location.search);
+const sub='₁₂₃₄₅₆₇₈₉', factorial=[1,1,2,6,24,120,720,5040,40320];
+const color={axis:'#64748a',grid:'#303c4e',muted:'#aebbcf',cyan:'#58c4dd',yellow:'#f4d03f'};
+const lastTime=12;
+let order=query.get('n')==='9'?9:2;
+let selected=0,coupled=true,strip=query.get('view')==='integral';
+let timer=0,coalescer=0,slotButtons=[];
+if(query.get('delta')==='0')gap.value='0';
+if(order===9)time.value='6';
+const format=x=>Math.abs(x)>=1e4||(Math.abs(x)<.001&&x!==0)?x.toExponential(1):String(Number(x.toFixed(3))).replace('-','−');
+const clamp=(x,lo,hi)=>Math.min(hi,Math.max(lo,x));
+const param=()=>({radius:gap.valueAsNumber,n:order,c:coupled?1:0});
+const eigenvalues=({radius,n})=>Array.from({length:n},(_,i)=>-1-radius+2*radius*i/(n-1));
+function valuesAt(t,{radius,n,c},unscaled){
+  const step=2*radius/(n-1);
+  const area=step===0?t:Math.expm1(step*t)/step;
+  return Array.from({length:n},(_,i)=>{
+    const k=n-1-i;
+    const eigen=-1-radius+i*step;
+    const exp=Math.exp((eigen+(unscaled?1:0))*t);
+    return exp*(c*area)**k/factorial[k];
+  });
+}
+function surface(id){
+  const canvas=el(id);
+  const {width:w,height:h}=canvas.getBoundingClientRect();
+  if(!w||!h)return null;
+  const scale=Math.min(2,window.devicePixelRatio||1);
+  if(canvas.width!==Math.round(w*scale))canvas.width=Math.round(w*scale);
+  if(canvas.height!==Math.round(h*scale))canvas.height=Math.round(h*scale);
+  const ctx=canvas.getContext('2d');
+  ctx.setTransform(scale,0,0,scale,0,0);ctx.clearRect(0,0,w,h);
+  ctx.font='11px system-ui,sans-serif';
+  return {ctx,w,h};
+}
+function stroke(ctx,points,ink,width=1,dashed=false){
+  ctx.save();ctx.beginPath();points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));
+  ctx.strokeStyle=ink;ctx.lineWidth=width;if(dashed)ctx.setLineDash([5,4]);ctx.stroke();ctx.restore();
+}
+function dot(ctx,x,y,fill,r){ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle=fill;ctx.fill();}
+function label(ctx,value,x,y,ink=color.muted,align='center'){
+  ctx.fillStyle=ink;ctx.textAlign=align;ctx.fillText(value,x,y);
+}
+function drawRoots(settings){
+  const g=surface('roots');if(!g)return;
+  const {ctx,w,h}=g;
+  const roots=eigenvalues(settings),lo=-2.27,hi=.27;
+  const x=v=>22+(v-lo)/(hi-lo)*(w-36);
+  const bottom=h-21;
+  const y=order===2?(v=>bottom-(v+.65)/2.34*(h-31)):(()=>.60*h);
+  for(const s of [-2,-1.5,-1,-.5,0]){
+    stroke(ctx,[[x(s),11],[x(s),bottom]],color.grid);label(ctx,format(s),x(s),bottom+15);
+  }
+  stroke(ctx,[[x(lo),y(0)],[x(hi),y(0)]],color.axis);
+  if(order===2){
+    const curve=Array.from({length:140},(_,i)=>{
+      const s=lo+(hi-lo)*i/139;
+      return [x(s),y((s+1)**2-settings.radius**2)];
+    });
+    stroke(ctx,curve,color.cyan,2.15);
+  }else{
+    const top=Math.max(17,h*.25);
+    label(ctx,'실수축 위에 근의 위치 표시',w*.5,top);
+  }
+  const unique=[...new Set(roots)];
+  for(const root of unique)dot(ctx,x(root),y(0),color.yellow,unique.length===1?5.8:3.8);
+  if(unique.length===1)label(ctx,order+'중근',x(-1)+8,y(0)-10,color.yellow,'left');
+}
+function drawResponse(settings,t){
+  const g=surface('response');if(!g)return;
+  const {ctx,w,h}=g, top=8,bottom=h-21,left=Math.min(43,w*.24),right=w-10;
+  const neighbor=selected+1<order?selected+1:null;
+  const samples=Array.from({length:185},(_,i)=>valuesAt(lastTime*i/184,settings,strip));
+  let peak=.05;
+  for(const point of samples)peak=Math.max(peak,point[selected],neighbor===null?0:point[neighbor]);
+  const max=peak*1.10,x=t=>left+t/lastTime*(right-left),y=v=>bottom-v/max*(bottom-top);
+  for(const k of [0,3,6,9,12]){
+    stroke(ctx,[[x(k),top],[x(k),bottom]],color.grid);label(ctx,String(k),x(k),bottom+14);
+  }
+  for(const v of [0,peak/2,peak]){
+    stroke(ctx,[[left,y(v)],[right,y(v)]],v===0?color.axis:color.grid);
+    label(ctx,format(v),left-4,y(v)+4,color.muted,'right');
+  }
+  function trace(i,ink,dash){
+    stroke(ctx,samples.map((p,k)=>[x(lastTime*k/184),y(p[i])]),ink,2,dash);
+  }
+  trace(selected,color.cyan,false);
+  if(neighbor!==null)trace(neighbor,color.yellow,true);
+  stroke(ctx,[[x(t),top],[x(t),bottom]],color.axis,1,true);
+  const value=valuesAt(t,settings,strip);
+  dot(ctx,x(t),y(value[selected]),color.cyan,3.7);
+  if(neighbor!==null)dot(ctx,x(t),y(value[neighbor]),color.yellow,3.7);
+}
+function name(i){return (strip?'y':'x')+sub[i];}
+function makeSlots(){
+  const host=el('chain');
+  host.replaceChildren();
+  host.style.setProperty('--slots',order);
+  slotButtons=Array.from({length:order},(_,j)=>{
+    const i=order-1-j, button=document.createElement('button'), title=document.createElement('strong'), val=document.createElement('output');
+    button.type='button';button.className='slot';button.append(title,val);host.append(button);
+    button.addEventListener('click',()=>{selected=i;render();});
+    return {i,button,title,val};
+  });
+}
+function updateReading(settings,t,v){
+  const {radius,n,c}=settings, repeated=radius===0, left=selected, hasInput=left<n-1;
+  el('two').setAttribute('aria-pressed',String(n===2));el('nine').setAttribute('aria-pressed',String(n===9));
+  el('gap-value').value=radius.toFixed(2);
+  el('time-value').value=t.toFixed(2);
+  el('merge').disabled=repeated;
+  el('coupling').setAttribute('aria-pressed',String(Boolean(c)));
+  el('coupling').textContent='결합 '+c;
+  el('strip').setAttribute('aria-pressed',String(strip));
+  el('initial').textContent='x(0) = e'+sub[n-1];
+  el('poly').textContent=repeated?'p(s) = (s + 1)'+(n===9?'⁹':'²'):n===2?'p(s) = (s + 1)² − δ²':'p(s) = ∏(s − λᵢ)';
+  el('multiplicity').textContent=repeated?
+    '고윳값 −1 · 대수적 '+n+' · 기하적 '+(c?1:n):
+    '서로 다른 실근 '+n+'개 · 각 대수적 1 · 기하적 1';
+  el('response-title').textContent=strip?'공통 감쇠를 뗀 응답':'시간응답';
+  el('selected-value').textContent=name(left)+' = '+format(v[left]);
+  el('upstream-legend').hidden=!hasInput;
+  if(hasInput)el('upstream-value').textContent=name(left+1)+' = '+format(v[left+1]);
+  el('chain').dataset.connected=String(Boolean(c));
+  for(const slot of slotButtons){
+    slot.button.setAttribute('aria-pressed',String(slot.i===left));
+    slot.button.setAttribute('aria-label',name(slot.i)+' 좌표 선택');
+    slot.title.textContent=name(slot.i);
+    slot.val.value=format(v[slot.i]);
+  }
+  el('rule').textContent=strip&&repeated?(c?'y′ᵢ = yᵢ₊₁,  y′'+sub[n-1]+' = 0':'y′ᵢ = 0'):
+    (strip?'y′ᵢ = (λᵢ + 1)yᵢ':'x′ᵢ = λᵢxᵢ')+(c?(strip?' + yᵢ₊₁':' + xᵢ₊₁'):'');
+  if(!repeated){
+    el('guide').textContent='근 간격을 0으로 줄이면 대각의 감쇠율이 같아져요. 그 상태에서 결합을 껐다 켜서 파형을 비교해 보세요.';
+  }else if(!c){
+    el('guide').textContent='근은 그대로지만 앞칸으로 들어가는 입력이 0이라, 처음에 0이었던 좌표는 계속 0이에요.';
+  }else{
+    const k=n-1-left;
+    const suffix=k===0?'1':k===1?'t':'t^'+k+'/'+k+'!';
+    const repeatedMode=strip?'y':'x';
+    el('guide').textContent=hasInput?
+      (strip?'선택한 칸의 변화율은 바로 앞 화살표에서 들어오는 값이에요. ':'공통 감쇠를 떼면 선택한 칸은 들어오는 값을 적분한 결과예요. ')+repeatedMode+sub[left]+' = '+(strip?'':'e⁻ᵗ × ')+suffix:
+      '마지막 칸은 다른 좌표에서 입력을 받지 않아요. 이후 사슬의 첫 입력이 바로 이 칸의 값이에요.';
+  }
+}
+function render(){
+  const t=time.valueAsNumber,s=param();
+  updateReading(s,t,valuesAt(t,s,strip));
+  drawRoots(s);drawResponse(s,t);
+}
+function stopTime(){cancelAnimationFrame(timer);timer=0;el('play').textContent='시간 재생';}
+function stopMerge(){cancelAnimationFrame(coalescer);coalescer=0;}
+function play(){
+  if(timer){stopTime();return;}
+  if(time.valueAsNumber===lastTime)time.value='0';
+  const initial=time.valueAsNumber;let start;
+  el('play').textContent='일시정지';
+  function tick(now){
+    start??=now;
+    time.value=String(clamp(initial+(now-start)/730,0,lastTime));
+    render();if(time.valueAsNumber<lastTime)timer=requestAnimationFrame(tick);else stopTime();
+  }
+  timer=requestAnimationFrame(tick);
+}
+function merge(){
+  stopMerge();
+  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){gap.value='0';render();return;}
+  const from=gap.valueAsNumber;let start;
+  function tick(now){
+    start??=now;const p=clamp((now-start)/1250,0,1);
+    gap.value=String(from*(1-p*p*(3-2*p)));
+    render();if(p<1)coalescer=requestAnimationFrame(tick);else stopMerge();
+  }
+  coalescer=requestAnimationFrame(tick);
+}
+function resizeChain(n){
+  stopTime();order=n;selected=0;
+  time.value=n===9?'6':'2';makeSlots();render();
+}
+for(const [id,n] of [['two',2],['nine',9]])el(id).addEventListener('click',()=>resizeChain(n));
+el('coupling').addEventListener('click',()=>{coupled=!coupled;render();});
+el('strip').addEventListener('click',()=>{strip=!strip;render();});
+el('merge').addEventListener('click',merge);
+el('play').addEventListener('click',play);
+gap.addEventListener('input',()=>{stopMerge();render();});
+time.addEventListener('input',()=>{stopTime();render();});
+const observer=new ResizeObserver(render);observer.observe(el('roots'));observer.observe(el('response'));
+makeSlots();render();
+</script>
+</body>
+</html>
