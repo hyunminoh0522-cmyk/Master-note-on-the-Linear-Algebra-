@@ -15,6 +15,7 @@ h2,p{margin:0}
 .bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 button,select{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--edge);border-radius:8px;padding:6px 9px}
 button{cursor:pointer}
+a.dimension{display:inline-block;border:1px solid var(--edge);border-radius:8px;padding:6px 9px;color:var(--c);background:var(--surface);text-decoration:none}
 button[aria-pressed=true]{border-color:var(--c);color:var(--c);background:#16313b}
 :focus-visible{outline:2px solid var(--c);outline-offset:2px}
 #cases{margin-inline-start:auto}
@@ -49,6 +50,7 @@ label{color:var(--muted)}
   <button type="button" data-view="steps" aria-pressed="true">대각화 과정</button>
   <button type="button" data-view="similarity" aria-pressed="false">닮음 12가지</button>
   <button type="button" data-view="powers" aria-pressed="false">거듭제곱</button>
+  <a class="dimension" href="./diagonalization-r3.html">ℝ³에서 보기 →</a>
   <select id="cases" aria-label="고윳값 예시">
     <option value="regular">고윳값 3, 2</option><option value="singular">고윳값 3, 0</option>
     <option value="repeat">고윳값 2, 2</option><option value="sign">고윳값 2, −2</option>
