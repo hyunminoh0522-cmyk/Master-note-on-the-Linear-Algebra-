@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
 <style>
 :root{color-scheme:dark;--bg:#0e1117;--panel:#151f2c;--border:#3b4a60;--muted:#b8c6d6;--cyan:#58c4dd;--yellow:#f4d03f;--green:#83c167;--red:#fc6255}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#edf3fa;font:15px/1.48 system-ui,sans-serif}main{max-width:1080px;margin:auto;padding:clamp(12px,3vw,26px)}
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:var(--bg);color:#edf3fa;font:15px/1.48 system-ui,sans-serif}main{max-width:1080px;margin:auto;padding:clamp(12px,3vw,26px)}
 h1{margin:7px 0 9px;font-size:clamp(23px,4vw,35px);line-height:1.18}p{margin:8px 0}
 nav,.row,.legend,.facts{display:flex;flex-wrap:wrap;align-items:center;gap:6px}nav{gap:9px 18px}
 button{font:inherit;color:inherit;background:#22324a;border:1px solid #465c78;border-radius:7px;padding:5px 9px;cursor:pointer}
@@ -28,7 +28,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--yellow);outline
 <main>
 <nav aria-label="차원과 풀이 선택">
   <div class="row"><button id="r2">R² · 직선</button><button id="r3">R³ · 평면</button></div>
-  <div class="row"><button id="normal">정규방정식</button><button id="qr">QR 후진대입</button></div>
+  <div class="row" id="methodControls"><button id="normal">정규방정식</button><button id="qr">QR 후진대입</button></div>
 </nav>
 <h1 id="title"></h1>
 <div class="stage">
@@ -64,8 +64,10 @@ const data={
     r:m([slash+'sqrt2','1/'+slash+'sqrt2'],['0',slash+'sqrt6/2']),
     qtb:m('3/'+slash+'sqrt2','3/'+slash+'sqrt6'),fit:m(2,1,1),res:m(1,-1,-1),solution:m(1,1)}
 };
-const initial=new URLSearchParams(location.search).get('view')||'normal3';
-let dim=initial.endsWith('2')?2:3, method=initial.startsWith('qr')?'qr':'normal';
+const initial=new URLSearchParams(location.search).get('view')||'direct3';
+let dim=initial.endsWith('2')?2:3;
+let method=initial.startsWith('qr')?'qr':initial.startsWith('normal')?'normal':'direct';
+el('methodControls').hidden=method!=='normal';
 let target=0,shown=0,start=null,startPhase=0,lastKey='',scene;
 const last=()=>method==='qr'&&dim===3?5:4;
 const fmt=x=>Math.abs(x)<.005?'0.00':x.toFixed(2);
@@ -98,7 +100,27 @@ function update(stageValue){
     const result=['출력과 잔차 확인',hat+'x='+g.solution+','+slash+'quad '+hat+'b='+g.fit+','+slash+'quad r='+g.res,
       '최소제곱해, 사영점, 잔차',
       '초록 사영점이 가장 가까운 출력입니다. 빨간 잔차는 열공간에 수직이고, 그 길이가 최소제곱오차입니다.'];
-    if(method==='normal'){
+    if(method==='direct'){
+      const projection=dim===2
+        ? hat+'b='+slash+'frac{a_1'+slash+'cdot b}{a_1'+slash+'cdot a_1}a_1='+g.fit
+        : hat+'b=b-'+slash+'frac{n'+slash+'cdot b}{n'+slash+'cdot n}n='+g.fit+','+slash+'quad n='+g.res;
+      const solve=dim===2
+        ? g.matrix+hat+'x='+g.fit+','+slash+'quad '+hat+'x=2'
+        : g.matrix+hat+'x='+m(hat+'x_1+'+hat+'x_2',hat+'x_1',hat+'x_2')+'='+g.fit;
+      steps=[
+        ['A의 열과 목표 b', 'A='+g.matrix+','+slash+'quad b='+g.b,'A의 열과 목표 b',
+          '파란 열벡터를 섞어서 닿을 수 있는 곳은 '+outputLabel+'입니다. 노란 b는 그 밖에 있습니다.'],
+        ['A의 열을 섞어 후보 만들기',dim===2?'Ax=x a_1':'Ax=x_1a_1+x_2a_2','Ax는 열벡터의 일차결합',
+          '계수를 바꾸면 초록 출력이 '+outputLabel+' 안에서 움직입니다. 빨간 잔차는 그 출력에서 b까지의 화살표입니다.'],
+        ['b에서 수선을 내려 사영점 찾기',projection,'b̂는 b를 열공간에 내린 수선의 발',
+          dim===2?'b의 a₁ 방향 사영을 구합니다. 직선 위 수선의 발은 (2, 2)입니다.':
+          '두 파란 열에 모두 수직인 법선 n = (1, −1, −1) 방향으로 한 번 내려오면 평면 위 (2, 1, 1)에 닿습니다.'],
+        ['A로 사영점을 만드는 입력 찾기',solve,'A x̂ = b̂',
+          dim===2?'첫 열을 2배 하면 (2, 2)에 도달합니다. 따라서 입력 계수는 2입니다.':
+          '둘째 출력 성분이 x̂₁, 셋째 성분이 x̂₂이므로 둘 다 1입니다. 첫째 성분은 두 계수의 합인 2입니다.'],
+        result
+      ];
+    }else if(method==='normal'){
       steps=[
         ['열공간과 목표', 'A='+g.matrix+','+slash+'quad b='+g.b,'A의 열과 목표 b',
           '파란 열벡터의 결합으로 닿을 수 있는 곳이 열공간 '+outputLabel+'입니다. 노란 목표 b는 그 밖에 있습니다.'],
@@ -132,9 +154,14 @@ function update(stageValue){
     el('stageName').textContent=(s+1)+' / '+steps.length+' · '+name;
     math(tex,plain);
     el('hint').textContent=description;
-    legend([['cyan',method==='qr'&&s>=1?'정규직교 축 Q':'A의 열 방향'],['yellow','목표 b'],['green',s>=last()?'최적 출력 b̂':'가능한 출력'],['red','잔차 r']]);
+    legend([['cyan',method==='qr'&&s>=1?'정규직교 축 Q':'A의 열 방향'],['yellow','목표 b'],['green',s>=2?'사영점 b̂':'가능한 출력'],['red','잔차 r']]);
   }
-  if(method==='normal'&&(s===1||s===2)){
+  if(method==='direct'&&s===1){
+    const weight=Math.max(0,Math.min(1,stageValue-1));
+    const coefficients=v.x.map((x,i)=>x*weight+(i===0?.25*(1-weight):0));
+    const p=candidate(v,weight);
+    facts(['입력 x = ('+coefficients.map(fmt).join(', ')+')','출력 Ax = ('+p.slice(0,dim).map(fmt).join(', ')+')']);
+  }else if(method==='normal'&&(s===1||s===2)){
     const p=candidate(v,Math.max(0,Math.min(1,stageValue-1)));
     const r=subtract(v.b,p);
     facts([...v.a.map((a,i)=>'a'+(i+1)+' · r = '+fmt(dot(a,r))),'‖r‖ = '+fmt(Math.hypot(...r))]);
@@ -205,7 +232,7 @@ function createScene(){
     arrow(zero,p.b,'yellow');objective.position.copy(vv(p.b));
 
     let point;
-    if(method==='normal'&&s>=1)point=candidate(p,Math.max(0,Math.min(1,t-1)));
+    if(method!=='qr'&&s>=1)point=candidate(p,Math.max(0,Math.min(1,t-1)));
     if(method==='qr'&&s>=2){
       if(s===2){
         const portions=p.qRead.map((c,i)=>scale(p.q[i],c));
@@ -255,7 +282,8 @@ function change(d,m){
   dim=d;method=m;lastKey='';
   el('r2').setAttribute('aria-pressed',String(d===2));el('r3').setAttribute('aria-pressed',String(d===3));
   el('normal').setAttribute('aria-pressed',String(m==='normal'));el('qr').setAttribute('aria-pressed',String(m==='qr'));
-  el('title').textContent=(d===2?'R²에서 ':'R³에서 ')+(m==='normal'?'정규방정식으로 최소제곱 풀기':'QR로 최소제곱 풀기');
+  el('title').textContent=(d===2?'R² · ':'R³ · ')+(
+    m==='direct'?'A와 b로 사영점과 최소제곱해 구하기':m==='normal'?'정규방정식으로 최소제곱 풀기':'QR로 최소제곱 풀기');
   el('timeline').max=last();seek(0,true);
 }
 el('r2').onclick=()=>change(2,method);el('r3').onclick=()=>change(3,method);
