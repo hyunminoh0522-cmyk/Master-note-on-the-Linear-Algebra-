@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>벡터공간과 SVD · 선형대수 실험</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0E1117;color:#edf3fb;font:15px/1.55 system-ui,"Apple SD Gothic Neo",sans-serif;color-scheme:dark}main{max-width:990px;margin:auto;padding:clamp(10px,2vw,22px)}
+header,.controls,.buttons{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+select,button{font:inherit;font-size:14px;background:#172432;border:1px solid #395069;color:inherit;border-radius:7px;padding:6px 10px;max-width:100%;cursor:pointer}
+select{max-width:min(100%,320px)}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #F4D03F}button[aria-pressed=true]{background:#194552;border-color:#58C4DD}
+h1{font-size:clamp(20px,3vw,28px);line-height:1.3;letter-spacing:-.04em;margin:14px 0 8px}p{margin:6px 0}.hint{color:#b2c4d7}
+.frame{border:1px solid #344354;border-radius:11px;overflow:hidden;background:#101620;margin:12px 0}
+canvas{width:100%;height:clamp(246px,42vh,385px);display:block}
+#math{color:#f8fbff;border-top:1px solid #29384a;font-size:clamp(13px,2vw,16px);padding:9px 12px;overflow-x:auto;white-space:nowrap;min-height:47px}
+input{width:100%;margin:10px 0;accent-color:#58C4DD;cursor:pointer}output{color:#F4D03F;font-weight:600;font-variant-numeric:tabular-nums}.buttons{justify-content:flex-start}#readout{font-size:16px;color:#c7e9fa;font-variant-numeric:tabular-nums}#why{color:#d3dfea;min-height:3em}#legend{font-size:14px;display:flex;gap:6px 16px;flex-wrap:wrap;margin-bottom:8px}.mode{display:flex;gap:5px}
+</style>
+</head>
+<body>
+<main>
+<header><select id="chapter" aria-label="절 선택"></select><div class="mode"><button id="core">개념</button><button id="hl">심화 풀이</button></div></header>
+<h1 id="title"></h1><p class="hint" id="desc"></p>
+<div class="frame"><canvas id="graph" aria-label="선택한 매개변수에 따른 수학 그래프"></canvas><div id="math"></div></div>
+<div id="legend"></div>
+<div class="controls"><label for="slider"><output id="value"></output></label><div class="buttons"><button id="play">▶ 재생</button><button id="target"></button><button id="reset">처음</button></div></div>
+<input type="range" id="slider" step="0.01">
+<p id="readout"></p><p id="why"></p>
+</main>
+<script>
+const $=id=>document.getElementById(id),canvas=$('graph'),c=canvas.getContext('2d');
+const blue='#58C4DD',yellow='#F4D03F',green='#83C167',red='#FC6255',white='#cedce9';
+const O=[0,0],pi=Math.PI;
+const fmt=x=>String(+x.toFixed(3));
+const pair=v=>'('+v.map(fmt).join(', ')+')';
+const add=(a,b)=>[a[0]+b[0],a[1]+b[1]];
+const mul=(t,a)=>[t*a[0],t*a[1]];
+const rot=(a,t)=>[a[0]*Math.cos(t)-a[1]*Math.sin(t),a[0]*Math.sin(t)+a[1]*Math.cos(t)];
+let w,h,scale,playing=false,frame,scene;
+function screen(v){return [w/2+scale*v[0],h/2-scale*v[1]]}
+function stroke(points,color,width=2,fill='',dash=[]){
+ c.beginPath();points.forEach((v,i)=>i?c.lineTo(...screen(v)):c.moveTo(...screen(v)));
+ if(fill){c.fillStyle=fill;c.fill()}
+ c.lineWidth=width;c.strokeStyle=color;c.setLineDash(dash);c.stroke();c.setLineDash([]);
+}
+function label(v,text,color,dx=8,dy=-8){
+ const p=screen(v);c.font='600 13px system-ui';c.fillStyle=color;c.strokeStyle='#101620';c.lineWidth=4;
+ const x=Math.max(4,Math.min(w-c.measureText(text).width-6,p[0]+dx)),y=Math.max(16,Math.min(h-6,p[1]+dy));
+ c.strokeText(text,x,y);c.fillText(text,x,y);
+}
+function dot(v,color,text='',dx=8,dy=-9){
+ c.fillStyle=color;c.beginPath();c.arc(...screen(v),4.8,0,2*pi);c.fill();if(text)label(v,text,color,dx,dy);
+}
+function arrow(v,color,text='',start=O,dx=8,dy=-9){
+ stroke([start,v],color,2.6);
+ const delta=add(start,mul(-1,v)),length=Math.hypot(...delta);
+ if(length*scale>8){const tip=mul(Math.min(.36,11/(length*scale)),delta);
+ stroke([v,add(v,rot(tip,.38)),add(v,rot(tip,-.38)),v],color,1,color)}
+ if(text)label(v,text,color,dx,dy)
+}
+function curve(f,a,b,color,width=2.5){
+ stroke(Array.from({length:181},(_,i)=>f(a+(b-a)*i/180)),color,width)
+}
+function grid(radius,xName='x',yName='y'){
+ w=canvas.clientWidth;h=canvas.clientHeight;
+ const dpr=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);
+ c.setTransform(dpr,0,0,dpr,0,0);scale=(Math.min(w,h)-34)/(2*radius);
+ const lim=Math.ceil(Math.max(w,h)/(2*scale));
+ for(let i=-lim;i<=lim;i++){
+  const color=i===0?'#61788e':'#283748';
+  stroke([[i,-lim],[i,lim]],color,1);stroke([[-lim,i],[lim,i]],color,1)
+ }
+ label([w/2/scale,0],xName,white,-20,-6);label([0,h/2/scale],yName,white,7,16);
+ label([1,0],'1','#8196a9',-3,16);
+}
+function result(read,why){$('readout').textContent=read;$('why').textContent=why}
+function shape(u,v,color){
+ const z=add(u,v);stroke([O,u,z,v,O],color,1.8,color+'20');arrow(u,color);arrow(v,color);
+}
+const chapters={'41':'4.1 벡터공간과 부분공간','42':'4.2 영공간과 열공간','43':'4.3 선형독립과 기저','44':'4.4 좌표계','45':'4.5 차원과 랭크','46':'4.6 기저변환','74':'7.4 특잇값 분해'};
+const examples={};
+function define(id,title,desc,formula,legend,config,draw){examples[id]={title,desc,formula,legend,config,draw}}
+define('41','두 다항식을 섞어도 남는 점','계수를 바꾸면서 모든 곡선이 지나는 점을 찾아보자.','p(t)=t^2-1+s(t-1),\\quad p(1)=0',['기준 다항식','공통점','바뀐 다항식'],['s',-2,2,1,0,'기준 곡선'],s=>{
+ grid(3.6,'t','p');curve(t=>[t,t*t-1],-3,3,blue);curve(t=>[t,t*t-1+s*(t-1)],-4,4,green);
+ dot([1,0],yellow,'(1, 0)');result('상수항 '+fmt(-1-s)+'   ·   일차항 계수 '+fmt(s),'두 다항식이 모두 t = 1에서 0이므로 어떤 가중치로 더해도 이 점을 지난다.')
+});
+define('41h','두 직선의 합집합은 언제 닫힐까?','두 번째 직선을 돌려서 합벡터의 끝점이 어느 직선에 놓이는지 보자.','u\\in U,\\quad w\\in W,\\quad u+w\\in U\\cup W\\ ?',['첫 직선 U','둘째 직선 W','합이 안에 있음','합이 밖에 있음'],['각도 °',0,150,75,0,'두 직선 겹치기'],angle=>{
+ grid(4.4);const u=[2,0],v=rot([2,0],angle*pi/180),z=add(u,v);
+ stroke([[-9,0],[9,0]],blue);stroke([mul(-6,v),mul(6,v)],yellow);arrow(u,blue,'u',O,3,24);arrow(v,yellow,'w');stroke([u,z,v],white,1,'',[4,5]);
+ dot(z,angle===0?green:red,'u+w');result(angle===0?'두 직선이 일치한다.':'합벡터가 두 직선을 모두 벗어난다.','각도가 0일 때는 두 집합이 같은 직선이므로 그 합집합도 부분공간이다.')
+});
+define('42','서로 다른 입력이 한 출력에 도착한다','A의 두 행은 (1, 2)와 (2, 4)다. 입력과 출력을 같은 축에 겹쳐 표시했다. 점 x를 움직여 보자.','x=(1,0)^T+s(-2,1)^T,\\quad Ax=(1,2)^T',['같은 출력을 내는 입력','입력 x','출력 Ax','영공간 방향'],['s',-1.5,1.5,.5,0,'기준 입력'],s=>{
+ grid(4.6);const x=[1-2*s,s];stroke([[-7,4],[9,-4]],blue);arrow([-2,1],red,'핵 방향');arrow([1,2],green,'Ax');dot(x,yellow,'x',8,20);
+ result('x = '+pair(x)+'   ·   x₁ + 2x₂ = 1','첫째 측정값이 1로 고정되고 둘째는 항상 그 두 배다. 파란 직선은 영공간을 옆으로 옮긴 해집합이다.')
+});
+define('42h','한 번 더 적용하면 언제 0이 될까?','입력 e₁을 두 번 변환한다. 파란 직선은 치역, 빨간 직선은 핵이다.','A_k^2=(1-k)A_k',['열공간','첫 출력','두 번째 출력','영공간'],['k',-1,3,.25,1,'k = 1'],k=>{
+ grid(3);stroke([[-6,6],[6,-6]],blue);stroke([[6*k,-6],[-6*k,6]],red,1.8,'',[6,4]);
+ dot([1,-1],yellow,'A e₁',7,19);dot([1-k,k-1],green,'A² e₁');result('두 번째 출력 = '+pair([1-k,k-1]),k===1?'두 직선이 겹친다. 어떤 첫 출력도 두 번째 변환의 핵에 들어간다.':'첫 출력은 핵 밖에 있어 두 번째 출력도 0이 아니다.')
+});
+define('43','같은 도착점을 만드는 여러 계수','세 번째 벡터를 쓰는 양만 바꿔서 두 표준축의 계수가 어떻게 보상하는지 보자.','(2-s)e_1+(1-s)e_2+s(e_1+e_2)=(2,1)^T',['첫 항','둘째 항','셋째 항','도착점'],['s',-1,2,.5,0,'셋째 항 빼기'],s=>{
+ grid(3.5);const a=[2-s,0],b=[2-s,1-s];arrow(a,blue);arrow(b,yellow,'',a);arrow([2,1],green,'',b);dot([2,1],red,'(2, 1)');result('세 계수 = '+pair([2-s,1-s,s]),'가중치는 달라져도 합이 같다. 세 번째 벡터가 이미 두 벡터의 스팬에 있기 때문이다.')
+});
+define('43h','세 번째 측정이 중복되는 순간','서로 다른 두 다항식을 −1, 1, a에서 측정한다.','p(t)=0,\\quad q(t)=t^2-1',['영다항식','셋째 측정','이차함수','기존 측정'],['a',-2,2,.3,1,'a = 1'],a=>{
+ grid(3.4,'t','값');stroke([[-6,0],[6,0]],blue);curve(t=>[t,t*t-1],-3,3,green);dot([-1,0],red);dot([1,0],red);
+ stroke([[a,0],[a,a*a-1]],yellow,2,'',[4,3]);dot([a,a*a-1],yellow,'q(a)');result('p(a) = 0   ·   q(a) = '+fmt(a*a-1),Math.abs(a)===1?'세 관측값이 모두 같다. 두 다항식을 구별할 수 없다.':'세 번째 측정에서 두 다항식의 값이 갈린다.')
+});
+define('44','두 기저벡터로 한 점 조립하기','첫 번째 가중치를 바꾸고 표준좌표와 기저 좌표를 비교하자.','x=s(1,1)^T+(1,-1)^T',['첫 방향','둘째 방향','벡터 x'],['s',-2,2,2,0,'첫 가중치 0'],s=>{
+ grid(3.8);const a=[s,s],x=[s+1,s-1];stroke([[-6,-6],[6,6]],blue,1);stroke([[-6,6],[6,-6]],yellow,1);arrow(a,blue,'s b₁');arrow(x,yellow,'',a);arrow(x,green,'x');result('기저 좌표 '+pair([s,1])+'   ·   표준좌표 '+pair(x),'파란 축과 노란 축을 따라간 두 이동량을 더하면 초록색 화살표가 된다.')
+});
+define('44h','다른 기저에서 같은 숫자를 쓰면?','동일한 계수 (1, t)를 두 기저로 각각 조립한다. 두 점이 겹치는 조건을 찾아보자.','P_{\\mathcal C}z=z,\\quad z=(1,t)^T',['표준기저로 조립','새 기저로 조립','고정 직선'],['t',-1,3,0,1,'일치시키기'],t=>{
+ grid(3.6);stroke([[-6,-6],[6,6]],green,1.6);arrow([1,t],blue,'z',O,-22,15);arrow([2-t,1],yellow,'Pz');
+ result('z = '+pair([1,t])+'   ·   Pz = '+pair([2-t,1]),t===1?'두 점이 대각선에서 겹친다. 이 방향의 모든 배수도 고정된다.':'같은 숫자를 사용해도 각 숫자가 곱해지는 축이 다르다.')
+});
+define('45','네 성분을 움직이는 두 손잡이','그림은 해집합을 매개변수 (s, t)로 읽은 지도다. 점을 드래그하면 두 값이 함께 바뀐다.','x=(5+7s-6t,\\ s,\\ -3+2t,\\ t)^T',['s 방향','선택한 해','t 방향'],['s',-2,2,.5,0,'s = 0'],s=>{
+ grid(2.8,'s','t');const t=Number($('other').value);
+ stroke([[-2,-2],[2,-2],[2,2],[-2,2],[-2,-2]],blue,1,blue+'12');arrow([s,0],blue);arrow([s,t],green,'',[s,0]);dot([s,t],yellow);
+ result('t = '+fmt(t)+'　·　x = '+pair([5+7*s-6*t,s,-3+2*t,t]),'네 성분을 가진 해 하나가 점 하나에 대응한다. 가로와 세로를 독립적으로 바꿔도 세 식은 계속 성립한다.')
+});
+define('45h','두 변환을 거치며 사라지는 방향','단위 정사각형이 합성변환을 거쳐 어떻게 바뀌는지 확인하자.','AB_t(x,y)=(x,ty)',['입력 정사각형','합성변환의 상'],['t',-2,2,1.5,0,'차원 축소'],t=>{
+ grid(2.45);shape([1,0],[0,1],blue);shape([1,0],[0,t],yellow);result('합성의 랭크 '+(t===0?1:2)+'　·　넓이 배율 '+fmt(Math.abs(t)),t===0?'B가 만든 둘째 방향을 A가 전부 지운다. 출력은 수평선 위에만 놓인다.':'세로 길이가 0이 아니므로 두 입력 방향을 구분할 수 있다.')
+});
+define('46','서로 다른 두 경로, 같은 도착점','파랑은 B의 두 축, 노랑은 C의 두 축을 따라간 경로다.','[x]_{\\mathcal B}=(s,1)^T,\\quad [x]_{\\mathcal C}=(2,s-1)^T',['B 경로','C 경로','공통 도착점'],['s',-2,2,1,2,'좌표 일치'],s=>{
+ grid(3.8);const z=[s+1,s-1];arrow([s,s],blue);arrow(z,blue,'',[s,s]);arrow([2,0],yellow);arrow(z,yellow,'',[2,0]);dot(z,green,'x');
+ result('B 좌표 '+pair([s,1])+'   ·   C 좌표 '+pair([2,s-1])+'   ·   x = '+pair(z),'중간에 거치는 점은 달라도 도착하는 벡터는 같다. s = 2에서는 두 좌표 목록도 같아진다.')
+});
+define('46h','반사가 두 기저벡터를 교환한다','두 축이 한 직선으로 겹치면 좌표를 유일하게 정할 수 없다.','c_1=(1,t)^T,\\quad c_2=(t,1)^T,\\quad Tc_1=c_2',['첫 벡터','둘째 벡터','반사축'],['t',-2,2,.3,1,'t = 1'],t=>{
+ grid(2.8);stroke([[-5,-5],[5,5]],green);shape([1,t],[t,1],blue);arrow([1,t],blue,'c₁',O,6,17);arrow([t,1],yellow,'c₂');
+ result('기저행렬의 행렬식 = '+fmt(1-t*t),Math.abs(t)===1?'두 벡터가 일차종속이다. 이 목록으로는 기저변환을 정의할 수 없다.':'두 벡터를 맞바꾸는 변환의 좌표행렬은 표준기저에서와 같다.')
+});
+define('74','단위원이 타원이 되는 세 단계','입력축으로 좌표를 읽고, 한 축을 3배로 늘리고, 출력축으로 조립한다. 표시한 두 점의 궤적을 보자.','A=U\\Sigma V^T=\\begin{bmatrix}2&1\\\\1&2\\end{bmatrix},\\quad (\\sigma_1,\\sigma_2)=(3,1)',['원래 단위원','첫 특이방향','둘째 특이방향','변환된 원'],['진행',0,3,0,3,'최종 타원'],t=>{
+ grid(3.5);const a=Math.min(1,t),b=Math.max(0,Math.min(1,t-1)),d=Math.max(0,t-2);
+ function transform(p){const v=rot(p,-a*pi/4);return rot([v[0]*(1+2*b),v[1]],d*pi/4)}
+ const circle=x=>[Math.cos(x),Math.sin(x)];
+ curve(circle,0,2*pi,blue,1.5);curve(t=>transform(circle(t)),0,2*pi,red);
+ for(const [angle,color,name] of [[pi/4,yellow,'v₁'],[3*pi/4,green,'v₂']]){
+  const v=transform(circle(angle));arrow(v,color,t===3?(name==='v₁'?'3u₁':'u₂'):t===0?name:'')
+ }
+ result(t<=1?'① Vᵀ · 시계 방향 45° 회전':t<=2?'② Σ · 첫 축 방향만 3배로 확대':'③ U · 반시계 방향 45° 회전','첫 회전에서는 원의 외곽선이 같다. 표식이 축에 맞춰지는 과정을 보면 회전의 역할이 드러난다.')
+});
+define('74h','두 센서의 차이 측정과 최소노름 해','가로축은 ε, 세로축은 입력의 차이 |x₁−x₂|다. 높이 10을 넘는 값은 아래 숫자로 확인하자.','A_\\varepsilon x=(x_1+x_2,\\ \\varepsilon(x_1-x_2),\\ 0)^T',['양수에서의 입력 차이','현재 측정','0에서의 최소노름 해'],['ε',0,1,.5,0,'ε = 0'],e=>{
+ grid(6);c.fillStyle='#101620';c.fillRect(0,0,w,h);
+ const p=(u,v)=>[40+u*(w-64),h-30-v*(h-55)/10];
+ const segment=(a,b,color,width=1)=>{c.strokeStyle=color;c.lineWidth=width;c.beginPath();c.moveTo(...a);c.lineTo(...b);c.stroke()};
+ c.font='12px system-ui';c.fillStyle=white;
+ for(let i=0;i<=10;i+=2){segment(p(0,i),p(1,i),'#354759');c.fillText(String(i),12,p(0,i)[1]+4);segment(p(i/10,0),p(i/10,10),'#283748');c.fillText(fmt(i/10),p(i/10,0)[0]-6,h-9)}
+ for(let i=100;i<1000;i++)segment(p(i/1000,1000/i),p((i+1)/1000,1000/(i+1)),blue,2.5);
+ const diff=e===0?0:1/e,tip=p(e,Math.min(10,diff));
+ segment(p(e,0),tip,yellow,1.5);
+ for(const [pos,color] of [[p(0,0),green],[tip,yellow]]){c.fillStyle=color;c.beginPath();c.arc(...pos,5,0,2*pi);c.fill()}
+ result('입력 차이 '+fmt(diff)+'   ·   최소노름 해 '+pair([1+diff/2,1-diff/2])+'   ·   오차 '+(e===0?'√2':'1'),e===0?'차이 방향이 핵이 된다. 의사역행렬은 그 방향의 입력을 0으로 고른다.':'작은 양수에서도 차이 1을 출력하려면 입력의 차이는 1/ε까지 커진다.')
+});
+const slide=$('slider'),other=document.createElement('input');
+other.type='range';other.min=-2;other.max=2;other.step=.01;other.value=0;other.id='other';other.setAttribute('aria-label','두 번째 매개변수 t');slide.after(other);
+function render(){
+ const x=Number(slide.value),desc=examples[scene];$('value').textContent=desc.config[0]+' = '+fmt(x);desc.draw(x);
+ canvas.setAttribute('aria-label',desc.title+' · '+$('readout').textContent)
+}
+function stop(){cancelAnimationFrame(frame);playing=false;$('play').textContent='▶ 재생'}
+function change(id,save=true){
+ stop();scene=id;const item=examples[id],key=id.slice(0,2);
+ $('chapter').value=key;$('core').setAttribute('aria-pressed',String(id===key));$('hl').setAttribute('aria-pressed',String(id!==key));
+ $('title').textContent=item.title;$('desc').textContent=item.desc;
+ $('math').textContent=item.formula;
+ if(window.katex)katex.render(item.formula,$('math'),{throwOnError:true});
+ $('legend').replaceChildren();item.legend.forEach((name,i)=>{const span=document.createElement('span');span.textContent='● '+name;span.style.color=[blue,yellow,green,red][i];$('legend').append(span)});
+ const [,lo,hi,x,,btn]=item.config;slide.min=lo;slide.max=hi;slide.value=x;other.value=0;other.hidden=id!=='45';canvas.style.touchAction=id==='45'?'none':'auto';
+ $('target').textContent=btn;slide.setAttribute('aria-label',item.config[0]);
+ if(save){const u=new URL(location.href);u.searchParams.set('view',scene);try{history.replaceState(null,'',u)}catch{}}
+ render()
+}
+for(const [id,name] of Object.entries(chapters))$('chapter').add(new Option(name,id));
+$('chapter').onchange=()=>change($('chapter').value);
+$('core').onclick=()=>change(scene.slice(0,2));$('hl').onclick=()=>change(scene.slice(0,2)+'h');
+slide.oninput=other.oninput=()=>{stop();render()};
+$('reset').onclick=()=>change(scene);$('target').onclick=()=>{stop();slide.value=examples[scene].config[4];render()};
+$('play').onclick=()=>{
+ if(playing){stop();return}
+ playing=true;$('play').textContent='Ⅱ 멈춤';
+ const [,lo,hi]=examples[scene].config,start=performance.now();
+ const tick=now=>{const t=Math.min(1,(now-start)/8000);slide.value=lo+(hi-lo)*(.5-.5*Math.cos(pi*t));render();if(t<1)frame=requestAnimationFrame(tick);else stop()};frame=requestAnimationFrame(tick)
+};
+function move(e){if(scene!=='45')return;stop();const box=canvas.getBoundingClientRect();slide.value=(e.clientX-box.left-w/2)/scale;other.value=(h/2-e.clientY+box.top)/scale;render()}
+canvas.onpointerdown=e=>{if(scene==='45'){canvas.setPointerCapture(e.pointerId);move(e)}};
+canvas.onpointermove=e=>{if(canvas.hasPointerCapture(e.pointerId))move(e)};
+const startView=new URLSearchParams(location.search).get('view');
+change(Object.hasOwn(examples,startView)?startView:'41',false);new ResizeObserver(render).observe(canvas);
+</script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" onload="change(scene,false)"></script>
+</body></html>
